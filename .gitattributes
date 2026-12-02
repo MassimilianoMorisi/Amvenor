@@ -1,0 +1,10 @@
+# Auto-detect text files and enforce LF line endings
+* text=auto eol=lf
+
+# Always treat shell scripts as text with LF
+*.sh text eol=lf
+
+# Explicitly mark common binary assets
+*.png binary
+*.jpg binary
+*.ico binary
