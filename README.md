@@ -1,6 +1,6 @@
 # AMVENOR
 
-> *Your entire financial life, beautifully organized.*
+> _Your entire financial life, beautifully organized._
 
 AMVENOR is a personal financial platform designed as an **All-in-One Financial Operating System**. It starts as a reliable tool for personal daily use and is architected from day one to evolve into a multi-user SaaS without rewriting its core data model, security boundaries, or financial engine.
 
@@ -19,25 +19,24 @@ AMVENOR is a personal financial platform designed as an **All-in-One Financial O
 amvenor/
 ├── compose.yaml        # Local PostgreSQL service
 ├── .env.example        # Environment variable template
-├── .editorconfig       # Basic editor formatting rules
-├── .gitattributes      # Line-ending normalization (LF)
-├── .gitignore          # Ignored files and local secrets
-├── README.md
+├── backend/
+│   ├── app/            # FastAPI application (core config, logging, errors, API v1)
+│   ├── tests/          # Automated pytest suite
+│   ├── pyproject.toml  # Python dependencies and Ruff/mypy/pytest configuration
+│   └── uv.lock         # Locked dependency tree
 └── docs/
     ├── blueprint.md    # Product scope, architecture, and risks
     └── adr/            # Architecture Decision Records
 ```
 
-**Planned modules (added on demand):**
-- `backend/` *(Phases 3–4)* — FastAPI application (`app/`), Alembic database migrations (`alembic/`), and `pytest` test suite (`tests/`).
-- `frontend/` *(Phase 5)* — Next.js application.
+_Planned additions:_ `backend/alembic/` (database migrations in Phase 4) and `frontend/` (Next.js application in Phase 5).
 
 ## Prerequisites
 
 - **Git** (configured with SSH authentication for GitHub)
 - **Docker & Docker Compose**
-  - *Windows:* WSL 2 (Ubuntu) + Docker Desktop with WSL integration enabled
-  - *Linux:* Docker Engine + Docker Compose plugin
+  - _Windows:_ WSL 2 (Ubuntu) + Docker Desktop with WSL integration enabled
+  - _Linux:_ Docker Engine + Docker Compose plugin
 - **Python 3.14** managed via [`uv`](https://docs.astral.sh/uv/)
 - **Node.js 26 LTS** & `npm`
 
@@ -48,7 +47,7 @@ amvenor/
 1. **Clone the repository:**
 
    ```bash
-   git clone git@github.com:MassimilianoMorisi/Amvenor.git
+   git clone git@github.com:MassimilianoMorisi/amvenor.git
    cd amvenor
    ```
 
@@ -58,27 +57,49 @@ amvenor/
    cp .env.example .env
    ```
 
-   Open `.env` and replace `POSTGRES_PASSWORD` with a local development password.
+   Open `.env` and replace `POSTGRES_PASSWORD` with a local development password (avoid unquoted `$` characters so Docker Compose and Python parse it identically).
 
 3. **Start PostgreSQL:**
 
    ```bash
    docker compose up -d
-   ```
-
-4. **Verify the database is healthy and reachable:**
-
-   ```bash
    docker compose ps
    ```
 
-   Wait until the `db` service shows `(healthy)`, then run a test query (adjust `amvenor` and `amvenor_dev` if you changed them in `.env`):
+   Wait until the `db` service shows `(healthy)`, then optionally verify connectivity:
 
    ```bash
    docker compose exec db psql -U amvenor -d amvenor_dev -c "SELECT version();"
    ```
 
-To stop the database without losing data, run `docker compose down`. Use `docker compose down -v` only if you intentionally want to wipe the local database volume.
+   To stop the database without losing data, run `docker compose down`. Use `docker compose down -v` only if you intentionally want to wipe the local database volume.
+
+4. **Install backend dependencies and run the API:**
+
+   ```bash
+   cd backend
+   uv sync
+   uv run uvicorn app.main:app --reload
+   ```
+
+   Verify the API is running:
+
+   ```bash
+   curl [http://127.0.0.1:8000/api/v1/health](http://127.0.0.1:8000/api/v1/health)
+   ```
+
+   Interactive OpenAPI docs are available at `http://127.0.0.1:8000/docs` in non-production environments.
+
+## Backend Quality Checks
+
+Run from inside `backend/`:
+
+```bash
+uv run ruff check .
+uv run ruff format --check .
+uv run mypy app tests
+uv run pytest
+```
 
 ## Git Workflow
 
