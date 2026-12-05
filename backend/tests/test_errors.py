@@ -3,7 +3,7 @@ from typing import Any
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from httpx import Response
+from httpx2 import Response
 
 from app.core.config import Settings
 from app.core.errors import AppError
