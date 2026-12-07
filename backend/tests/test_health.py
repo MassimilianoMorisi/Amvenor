@@ -31,7 +31,14 @@ def test_docs_enabled_in_non_production(client: TestClient) -> None:
 
 def test_production_disables_docs_and_reports_environment() -> None:
     prod_settings: Settings = Settings.model_validate(
-        {"app_env": Environment.PRODUCTION},
+        {
+            "app_env": Environment.PRODUCTION,
+            "postgres_host": "127.0.0.1",
+            "postgres_port": 5432,
+            "postgres_user": "test_user",
+            "postgres_password": "prod-test-password",
+            "postgres_db": "test_db",
+        },
     )
     prod_app: FastAPI = create_app(prod_settings)
 
