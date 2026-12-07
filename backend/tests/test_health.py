@@ -1,12 +1,33 @@
+from collections.abc import Iterator
 from http import HTTPStatus
 from typing import Any
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from httpx2 import Response
+from sqlalchemy.exc import OperationalError
 
 from app.core.config import Environment, Settings
+from app.db.session import get_db
 from app.main import create_app
+
+
+class _FakeResult:
+    def scalar_one(self) -> int:
+        return 1
+
+
+class _FakeSession:
+    def execute(self, statement: object) -> _FakeResult:
+        return _FakeResult()
+
+
+class _FailingSession:
+    def __init__(self, detail: str) -> None:
+        self.detail: str = detail
+
+    def execute(self, statement: object) -> object:
+        raise OperationalError("SELECT 1", None, RuntimeError(self.detail))
 
 
 def test_health_returns_ok_in_test_environment(client: TestClient) -> None:
@@ -31,7 +52,14 @@ def test_docs_enabled_in_non_production(client: TestClient) -> None:
 
 def test_production_disables_docs_and_reports_environment() -> None:
     prod_settings: Settings = Settings.model_validate(
-        {"app_env": Environment.PRODUCTION},
+        {
+            "app_env": Environment.PRODUCTION,
+            "postgres_host": "127.0.0.1",
+            "postgres_port": 5432,
+            "postgres_user": "test_user",
+            "postgres_password": "prod-test-password",
+            "postgres_db": "test_db",
+        },
     )
     prod_app: FastAPI = create_app(prod_settings)
 
@@ -58,3 +86,51 @@ def test_production_disables_docs_and_reports_environment() -> None:
                     "message": "Not Found",
                 },
             }
+
+
+def test_readiness_returns_ok_when_database_is_reachable(
+    test_settings: Settings,
+) -> None:
+    app: FastAPI = create_app(test_settings)
+
+    def override_get_db() -> Iterator[_FakeSession]:
+        yield _FakeSession()
+
+    app.dependency_overrides[get_db] = override_get_db
+
+    with TestClient(app) as test_client:
+        response: Response = test_client.get("/api/v1/health/ready")
+        body: dict[str, Any] = response.json()
+
+    assert response.status_code == HTTPStatus.OK
+    assert body == {
+        "status": "ok",
+        "service": "AMVENOR API",
+        "environment": "test",
+        "database": "ok",
+    }
+
+
+def test_readiness_returns_503_without_leaking_details_when_database_fails(
+    test_settings: Settings,
+) -> None:
+    app: FastAPI = create_app(test_settings)
+    secret_detail: str = "sensitive-postgres-host-and-password"
+
+    def override_get_db() -> Iterator[_FailingSession]:
+        yield _FailingSession(secret_detail)
+
+    app.dependency_overrides[get_db] = override_get_db
+
+    with TestClient(app) as test_client:
+        response: Response = test_client.get("/api/v1/health/ready")
+        body: dict[str, Any] = response.json()
+
+    assert response.status_code == HTTPStatus.SERVICE_UNAVAILABLE
+    assert body == {
+        "error": {
+            "code": "database_unavailable",
+            "message": "Database connection is unavailable.",
+        },
+    }
+    assert secret_detail not in response.text

@@ -20,8 +20,10 @@ amvenor/
 ├── compose.yaml        # Local PostgreSQL service
 ├── .env.example        # Environment variable template
 ├── backend/
-│   ├── app/            # FastAPI application (core config, logging, errors, API v1)
-│   ├── tests/          # Automated pytest suite
+│   ├── alembic/        # Alembic migration environment and versioned scripts
+│   ├── alembic.ini     # Alembic CLI configuration (URL loaded from Settings)
+│   ├── app/            # FastAPI application (core config, logging, errors, db, API v1)
+│   ├── tests/          # Automated pytest unit and PostgreSQL integration suite
 │   ├── pyproject.toml  # Python dependencies and Ruff/mypy/pytest configuration
 │   └── uv.lock         # Locked dependency tree
 └── docs/
@@ -29,7 +31,7 @@ amvenor/
     └── adr/            # Architecture Decision Records
 ```
 
-_Planned additions:_ `backend/alembic/` (database migrations in Phase 4) and `frontend/` (Next.js application in Phase 5).
+_Planned additions:_ `frontend/` (Next.js application in Phase 5).
 
 ## Prerequisites
 
@@ -72,6 +74,12 @@ _Planned additions:_ `backend/alembic/` (database migrations in Phase 4) and `fr
    docker compose exec db psql -U amvenor -d amvenor_dev -c "SELECT version();"
    ```
 
+   Create the isolated test database once (matching `POSTGRES_TEST_DB` in `.env`, default `amvenor_test`) so automated integration tests never touch `amvenor_dev`:
+
+   ```bash
+   docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d postgres -c "CREATE DATABASE amvenor_test;"'
+   ```
+
    To stop the database without losing data, run `docker compose down`. Use `docker compose down -v` only if you intentionally want to wipe the local database volume.
 
 4. **Install backend dependencies and run the API:**
@@ -82,13 +90,24 @@ _Planned additions:_ `backend/alembic/` (database migrations in Phase 4) and `fr
    uv run uvicorn app.main:app --reload
    ```
 
-   Verify the API is running:
+   Verify the API and database readiness:
 
    ```bash
    curl [http://127.0.0.1:8000/api/v1/health](http://127.0.0.1:8000/api/v1/health)
+   curl [http://127.0.0.1:8000/api/v1/health/ready](http://127.0.0.1:8000/api/v1/health/ready)
    ```
 
    Interactive OpenAPI docs are available at `http://127.0.0.1:8000/docs` in non-production environments.
+
+## Database Migrations
+
+Run from inside `backend/` (with PostgreSQL running):
+
+```bash
+uv run alembic current
+uv run alembic upgrade head
+uv run alembic check
+```
 
 ## Backend Quality Checks
 
@@ -97,8 +116,15 @@ Run from inside `backend/`:
 ```bash
 uv run ruff check .
 uv run ruff format --check .
-uv run mypy app tests
+uv run mypy app tests alembic/env.py
 uv run pytest
+```
+
+`uv run pytest` executes both unit tests and PostgreSQL integration tests against `POSTGRES_TEST_DB`. To run only one group:
+
+```bash
+uv run pytest -m "not integration"
+uv run pytest -m integration
 ```
 
 ## Git Workflow
