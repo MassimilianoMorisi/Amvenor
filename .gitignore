@@ -18,7 +18,9 @@ node_modules/
 .next/
 out/
 *.tsbuildinfo
+next-env.d.ts
 npm-debug.log*
+frontend/AGENTS.md
 
 # OS & editor
 .DS_Store

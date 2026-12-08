@@ -76,3 +76,4 @@ Key architectural decisions are tracked individually in [`docs/adr/`](./adr/):
 - [ADR-0001: MVP Scope & Single-Currency Constraint](./adr/0001-mvp-scope-single-currency.md)
 - [ADR-0002: Modular Monolith in a Single Repository](./adr/0002-modular-monolith-repository.md)
 - [ADR-0003: Thin Frontend & Same-Origin `/api` Boundary](./adr/0003-thin-frontend-same-origin-api.md)
+- [ADR-0004: Database-Backed Sessions, Argon2id Passwords & CSRF Protection](./adr/0004-session-auth-and-csrf.md)

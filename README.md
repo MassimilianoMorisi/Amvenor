@@ -88,11 +88,12 @@ amvenor/
 
    To stop the database without losing data, run `docker compose down`. Use `docker compose down -v` only if you intentionally want to wipe the local database volume.
 
-4. **Install backend dependencies and run the API:**
+4. **Install backend dependencies, run migrations, and start the API:**
 
    ```bash
    cd backend
    uv sync
+   uv run alembic upgrade head
    uv run uvicorn app.main:app --reload
    ```
 
