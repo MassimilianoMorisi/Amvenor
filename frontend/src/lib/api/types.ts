@@ -7,7 +7,8 @@ export interface ValidationErrorItem {
 }
 
 export type ApiErrorDetails =
-  readonly ValidationErrorItem[] | Readonly<Record<string, unknown>>;
+  | readonly ValidationErrorItem[]
+  | Readonly<Record<string, unknown>>;
 
 export interface ApiErrorDetail {
   readonly code: string;
@@ -30,4 +31,30 @@ export interface ReadinessResponse {
   readonly service: string;
   readonly environment: AppEnvironment;
   readonly database: "ok";
+}
+
+export interface UserResponse {
+  readonly id: string;
+  readonly email: string;
+  readonly display_name: string | null;
+  readonly base_currency: string | null;
+  readonly onboarding_completed: boolean;
+  readonly created_at: string;
+  readonly updated_at: string;
+}
+
+export interface RegisterPayload {
+  readonly email: string;
+  readonly password: string;
+  readonly display_name?: string | null;
+}
+
+export interface LoginPayload {
+  readonly email: string;
+  readonly password: string;
+}
+
+export interface UpdateProfilePayload {
+  readonly display_name?: string | null;
+  readonly base_currency?: string;
 }

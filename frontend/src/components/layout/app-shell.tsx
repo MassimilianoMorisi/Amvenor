@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useCallback, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
+
+import { useAuth } from "@/components/auth/auth-provider";
 
 import { ThemeToggle } from "./theme-toggle";
 
@@ -13,26 +15,33 @@ interface NavItem {
   readonly available: boolean;
 }
 
-const NAV_ITEMS: readonly NavItem[] = [
-  { label: "Overview", href: "/", available: true },
-  { label: "Accounts", href: "/accounts", available: false },
-  { label: "Transactions", href: "/transactions", available: false },
-  { label: "Categories", href: "/categories", available: false },
-  { label: "Export", href: "/export", available: false },
-];
+function getNavItems(isAuthenticated: boolean): readonly NavItem[] {
+  return [
+    { label: "Overview", href: "/", available: true },
+    { label: "Accounts", href: "/accounts", available: false },
+    { label: "Transactions", href: "/transactions", available: false },
+    { label: "Categories", href: "/categories", available: false },
+    { label: "Export", href: "/export", available: false },
+    { label: "Profile", href: "/profile", available: isAuthenticated },
+  ];
+}
 
 interface NavigationListProps {
   readonly pathname: string;
+  readonly isAuthenticated: boolean;
   readonly onNavigate?: () => void;
 }
 
 function NavigationList({
   pathname,
+  isAuthenticated,
   onNavigate,
 }: NavigationListProps): ReactElement {
+  const navItems: readonly NavItem[] = getNavItems(isAuthenticated);
+
   return (
     <ul className="space-y-1">
-      {NAV_ITEMS.map((item: NavItem): ReactElement => {
+      {navItems.map((item: NavItem): ReactElement => {
         const isActive: boolean = pathname === item.href;
 
         if (!item.available) {
@@ -44,7 +53,7 @@ function NavigationList({
               >
                 <span>{item.label}</span>
                 <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-neutral-500 dark:bg-neutral-800/80 dark:text-neutral-500">
-                  Soon
+                  {item.href === "/profile" ? "Sign in" : "Soon"}
                 </span>
               </span>
             </li>
@@ -78,7 +87,25 @@ interface AppShellProps {
 
 export function AppShell({ children }: AppShellProps): ReactElement {
   const pathname: string = usePathname();
+  const router = useRouter();
+  const { status, user, logout } = useAuth();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
+  const [isSigningOut, setIsSigningOut] = useState<boolean>(false);
+
+  const isAuthenticated: boolean = status === "authenticated" && user !== null;
+
+  const handleLogout = useCallback(async (): Promise<void> => {
+    setIsSigningOut(true);
+    try {
+      await logout();
+      setIsMobileMenuOpen(false);
+      router.push("/login");
+    } catch {
+      // Auth state remains intact if logout fails due to a transient error.
+    } finally {
+      setIsSigningOut(false);
+    }
+  }, [logout, router]);
 
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
@@ -97,7 +124,10 @@ export function AppShell({ children }: AppShellProps): ReactElement {
         </div>
 
         <nav className="flex-1 px-4 py-5">
-          <NavigationList pathname={pathname} />
+          <NavigationList
+            pathname={pathname}
+            isAuthenticated={isAuthenticated}
+          />
         </nav>
 
         <div className="border-t border-neutral-200 px-6 py-4 text-xs text-neutral-500 dark:border-neutral-800 dark:text-neutral-400">
@@ -109,7 +139,7 @@ export function AppShell({ children }: AppShellProps): ReactElement {
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Top Header */}
         <header className="sticky top-0 z-10 border-b border-neutral-200 bg-white/90 backdrop-blur dark:border-neutral-800 dark:bg-neutral-900/90">
-          <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-4 sm:px-6 lg:px-8">
+          <div className="mx-auto flex h-16 max-w-5xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
             <div className="flex items-center gap-3 md:hidden">
               <button
                 type="button"
@@ -161,7 +191,54 @@ export function AppShell({ children }: AppShellProps): ReactElement {
               Your entire financial life, beautifully organized.
             </p>
 
-            <ThemeToggle />
+            <div className="flex items-center gap-2">
+              {isAuthenticated && user !== null && (
+                <>
+                  <Link
+                    href={user.onboarding_completed ? "/profile" : "/onboarding"}
+                    className="hidden items-center gap-2 rounded-md px-2.5 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-100 sm:inline-flex dark:text-neutral-200 dark:hover:bg-neutral-800"
+                  >
+                    <span className="max-w-36 truncate">
+                      {user.display_name ?? user.email}
+                    </span>
+                    {user.base_currency !== null && (
+                      <span className="rounded bg-neutral-200/80 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-neutral-800 dark:bg-neutral-800 dark:text-neutral-200">
+                        {user.base_currency}
+                      </span>
+                    )}
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={(): void => {
+                      void handleLogout();
+                    }}
+                    disabled={isSigningOut}
+                    className="rounded-md border border-neutral-300 bg-white px-2.5 py-1.5 text-xs font-medium text-neutral-800 transition-colors hover:bg-neutral-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800"
+                  >
+                    {isSigningOut ? "Signing out..." : "Sign out"}
+                  </button>
+                </>
+              )}
+
+              {status === "unauthenticated" && (
+                <>
+                  <Link
+                    href="/login"
+                    className="rounded-md px-2.5 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-100 dark:text-neutral-200 dark:hover:bg-neutral-800"
+                  >
+                    Sign in
+                  </Link>
+                  <Link
+                    href="/register"
+                    className="rounded-md bg-neutral-900 px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-200"
+                  >
+                    Create account
+                  </Link>
+                </>
+              )}
+
+              <ThemeToggle />
+            </div>
           </div>
 
           {/* Mobile Navigation Drawer */}
@@ -173,6 +250,7 @@ export function AppShell({ children }: AppShellProps): ReactElement {
             >
               <NavigationList
                 pathname={pathname}
+                isAuthenticated={isAuthenticated}
                 onNavigate={(): void => {
                   setIsMobileMenuOpen(false);
                 }}

@@ -4,6 +4,9 @@ import type {
   ValidationErrorItem,
 } from "./types";
 
+const CSRF_COOKIE_NAME = "amvenor_csrf";
+const CSRF_HEADER_NAME = "X-CSRF-Token";
+
 export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 export interface ApiRequestOptions {
@@ -43,6 +46,12 @@ function isValidationErrorItem(value: unknown): value is ValidationErrorItem {
     typeof value.message === "string" &&
     typeof value.type === "string"
   );
+}
+
+function isValidationErrorList(
+  value: ApiErrorDetails | undefined,
+): value is readonly ValidationErrorItem[] {
+  return Array.isArray(value);
 }
 
 function isApiErrorDetails(value: unknown): value is ApiErrorDetails {
@@ -85,6 +94,31 @@ function isAbortError(error: unknown): boolean {
   return error instanceof Error && error.name === "AbortError";
 }
 
+function isUnsafeMethod(method: HttpMethod): boolean {
+  return method !== "GET";
+}
+
+function readCookie(name: string): string | null {
+  if (typeof document === "undefined" || !document.cookie) {
+    return null;
+  }
+
+  const prefix = `${name}=`;
+  const entries: string[] = document.cookie.split(";");
+  for (const rawEntry of entries) {
+    const entry: string = rawEntry.trim();
+    if (entry.startsWith(prefix)) {
+      const rawValue: string = entry.slice(prefix.length);
+      try {
+        return decodeURIComponent(rawValue);
+      } catch {
+        return rawValue;
+      }
+    }
+  }
+  return null;
+}
+
 async function parseJsonSafely(response: Response): Promise<unknown> {
   const rawBody: string = await response.text();
   if (!rawBody) {
@@ -98,14 +132,41 @@ async function parseJsonSafely(response: Response): Promise<unknown> {
   }
 }
 
+export function extractValidationFieldErrors(
+  error: ApiClientError,
+): Record<string, string> {
+  const fieldErrors: Record<string, string> = {};
+  if (!isValidationErrorList(error.details)) {
+    return fieldErrors;
+  }
+
+  for (const item of error.details) {
+    const fieldName: string = item.field.startsWith("body.")
+      ? item.field.slice("body.".length)
+      : item.field;
+    if (fieldName && fieldErrors[fieldName] === undefined) {
+      fieldErrors[fieldName] = item.message;
+    }
+  }
+  return fieldErrors;
+}
+
 export async function apiRequest<TResponse>(
   path: string,
   options: ApiRequestOptions = {},
 ): Promise<TResponse> {
   const normalizedPath: string = assertSameOriginApiPath(path);
+  const method: HttpMethod = options.method ?? "GET";
   const headers: Headers = new Headers(options.headers);
   if (!headers.has("Accept")) {
     headers.set("Accept", "application/json");
+  }
+
+  if (isUnsafeMethod(method) && !headers.has(CSRF_HEADER_NAME)) {
+    const csrfToken: string | null = readCookie(CSRF_COOKIE_NAME);
+    if (csrfToken) {
+      headers.set(CSRF_HEADER_NAME, csrfToken);
+    }
   }
 
   let body: string | undefined;
@@ -119,7 +180,7 @@ export async function apiRequest<TResponse>(
   let response: Response;
   try {
     response = await fetch(normalizedPath, {
-      method: options.method ?? "GET",
+      method,
       headers,
       body,
       credentials: "include",
@@ -178,5 +239,29 @@ export function apiGet<TResponse>(
   return apiRequest<TResponse>(path, {
     ...options,
     method: "GET",
+  });
+}
+
+export function apiPost<TResponse>(
+  path: string,
+  json?: unknown,
+  options: Omit<ApiRequestOptions, "method" | "json"> = {},
+): Promise<TResponse> {
+  return apiRequest<TResponse>(path, {
+    ...options,
+    method: "POST",
+    json,
+  });
+}
+
+export function apiPatch<TResponse>(
+  path: string,
+  json: unknown,
+  options: Omit<ApiRequestOptions, "method" | "json"> = {},
+): Promise<TResponse> {
+  return apiRequest<TResponse>(path, {
+    ...options,
+    method: "PATCH",
+    json,
   });
 }
