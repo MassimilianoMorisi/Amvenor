@@ -26,12 +26,18 @@ amvenor/
 │   ├── tests/          # Automated pytest unit and PostgreSQL integration suite
 │   ├── pyproject.toml  # Python dependencies and Ruff/mypy/pytest configuration
 │   └── uv.lock         # Locked dependency tree
+├── frontend/
+│   ├── src/
+│   │   ├── app/        # Next.js App Router pages, layout, and global styles
+│   │   ├── components/ # Responsive layout shell and UI state primitives
+│   │   └── lib/api/    # Typed same-origin /api fetch client
+│   ├── next.config.ts  # Next.js configuration and development /api rewrite
+│   ├── package.json    # Frontend dependencies and quality check scripts
+│   └── tsconfig.json   # Strict TypeScript compiler configuration
 └── docs/
     ├── blueprint.md    # Product scope, architecture, and risks
     └── adr/            # Architecture Decision Records
 ```
-
-_Planned additions:_ `frontend/` (Next.js application in Phase 5).
 
 ## Prerequisites
 
@@ -93,11 +99,23 @@ _Planned additions:_ `frontend/` (Next.js application in Phase 5).
    Verify the API and database readiness:
 
    ```bash
-   curl [http://127.0.0.1:8000/api/v1/health](http://127.0.0.1:8000/api/v1/health)
-   curl [http://127.0.0.1:8000/api/v1/health/ready](http://127.0.0.1:8000/api/v1/health/ready)
+   curl http://127.0.0.1:8000/api/v1/health
+   curl http://127.0.0.1:8000/api/v1/health/ready
    ```
 
    Interactive OpenAPI docs are available at `http://127.0.0.1:8000/docs` in non-production environments.
+
+5. **Install frontend dependencies and run the web app:**
+
+   In a separate terminal from the repository root:
+
+   ```bash
+   cd frontend
+   npm install
+   npm run dev
+   ```
+
+   Open `http://localhost:3000`. API requests to `/api/*` are forwarded to `API_BACKEND_URL` (default `http://127.0.0.1:8000`) via Next.js rewrites.
 
 ## Database Migrations
 
@@ -125,6 +143,17 @@ uv run pytest
 ```bash
 uv run pytest -m "not integration"
 uv run pytest -m integration
+```
+
+## Frontend Quality Checks
+
+Run from inside `frontend/`:
+
+```bash
+npm run lint
+npm run typecheck
+npm run format:check
+npm run build
 ```
 
 ## Git Workflow
