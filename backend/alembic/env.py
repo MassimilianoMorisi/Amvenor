@@ -2,7 +2,7 @@ from logging.config import fileConfig
 
 from alembic.config import Config
 from sqlalchemy import MetaData, create_engine
-from sqlalchemy.engine import URL, Engine
+from sqlalchemy.engine import URL, Connection, Engine
 from sqlalchemy.pool import NullPool
 
 from alembic import context
@@ -35,6 +35,19 @@ def run_migrations_offline() -> None:
 
 
 def run_migrations_online() -> None:
+    existing_connection: object = config.attributes.get("connection")
+    if isinstance(existing_connection, Connection):
+        context.configure(
+            connection=existing_connection,
+            target_metadata=target_metadata,
+            compare_type=True,
+            compare_server_default=True,
+        )
+
+        with context.begin_transaction():
+            context.run_migrations()
+        return
+
     settings: Settings = get_settings()
     connectable: Engine = create_engine(
         settings.database_url,
