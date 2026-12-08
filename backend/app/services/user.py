@@ -1,16 +1,31 @@
 import uuid
 from http import HTTPStatus
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
+from sqlalchemy.sql import Select
 
 from app.core.errors import AppError
+from app.models.account import Account
+from app.models.ledger import JournalEntry
 from app.models.user import User
 from app.schemas.user import UpdateProfileRequest
 
 
 def has_financial_records(db: Session, user_id: uuid.UUID) -> bool:
-    """Return True once the user owns accounts or ledger entries (Phase 7)."""
-    return False
+    """Return True once the user owns a money account or any journal entry."""
+    account_stmt: Select[uuid.UUID] = (
+        select(Account.id)
+        .where(Account.user_id == user_id, Account.is_system.is_(False))
+        .limit(1)
+    )
+    if db.scalar(account_stmt) is not None:
+        return True
+
+    entry_stmt: Select[uuid.UUID] = (
+        select(JournalEntry.id).where(JournalEntry.user_id == user_id).limit(1)
+    )
+    return db.scalar(entry_stmt) is not None
 
 
 def update_user_profile(
