@@ -5,7 +5,7 @@ from pydantic import ValidationError
 from pydantic_settings import SettingsConfigDict
 from sqlalchemy.engine import URL
 
-from app.core.config import Environment, LogLevel, Settings
+from app.core.config import CookieSameSite, Environment, LogLevel, Settings
 
 
 class IsolatedSettings(Settings):
@@ -42,6 +42,11 @@ def test_settings_loads_from_environment_variables(
         "POSTGRES_PASSWORD": "env-secret-password",
         "POSTGRES_DB": "env_db",
         "DB_ECHO": "true",
+        "SESSION_COOKIE_NAME": "custom_session",
+        "CSRF_COOKIE_NAME": "custom_csrf",
+        "SESSION_TTL_HOURS": "24",
+        "SESSION_COOKIE_SECURE": "false",
+        "SESSION_COOKIE_SAME_SITE": "strict",
     }
     for key, value in env_values.items():
         monkeypatch.setenv(key, value)
@@ -58,6 +63,12 @@ def test_settings_loads_from_environment_variables(
     assert settings.postgres_password.get_secret_value() == "env-secret-password"
     assert settings.postgres_db == "env_db"
     assert settings.db_echo is True
+    assert settings.session_cookie_name == "custom_session"
+    assert settings.csrf_cookie_name == "custom_csrf"
+    assert settings.session_ttl_hours == 24
+    assert settings.session_ttl_seconds == 86400
+    assert settings.session_cookie_secure is False
+    assert settings.session_cookie_same_site is CookieSameSite.STRICT
     assert settings.is_production is False
 
 
@@ -79,24 +90,25 @@ def test_settings_requires_database_configuration(
 
 
 def test_is_production_flag() -> None:
-    dev_settings: Settings = Settings.model_validate(
+    dev_settings: Settings = IsolatedSettings.model_validate(
         _valid_db_payload(app_env=Environment.DEVELOPMENT),
     )
-    test_settings: Settings = Settings.model_validate(
+    test_settings: Settings = IsolatedSettings.model_validate(
         _valid_db_payload(app_env=Environment.TEST),
     )
-    prod_settings: Settings = Settings.model_validate(
+    prod_settings: Settings = IsolatedSettings.model_validate(
         _valid_db_payload(app_env=Environment.PRODUCTION),
     )
 
     assert dev_settings.is_production is False
     assert test_settings.is_production is False
     assert prod_settings.is_production is True
+    assert prod_settings.session_cookie_secure is True
 
 
 def test_database_url_masks_and_encodes_credentials() -> None:
     raw_password: str = "s3cr3t@value/1"
-    settings: Settings = Settings.model_validate(
+    settings: Settings = IsolatedSettings.model_validate(
         _valid_db_payload(
             postgres_host="localhost",
             postgres_port=5433,
@@ -126,7 +138,7 @@ def test_database_url_masks_and_encodes_credentials() -> None:
 
 
 def test_settings_are_immutable() -> None:
-    settings: Settings = Settings.model_validate(_valid_db_payload())
+    settings: Settings = IsolatedSettings.model_validate(_valid_db_payload())
     attr_name: str = "app_env"
 
     with pytest.raises(ValidationError):
@@ -143,7 +155,20 @@ def test_settings_reject_invalid_values() -> None:
         _valid_db_payload(api_v1_prefix="api/v1"),
         _valid_db_payload(api_v1_prefix="/"),
         _valid_db_payload(app_env=Environment.PRODUCTION, db_echo=True),
+        _valid_db_payload(
+            app_env=Environment.PRODUCTION,
+            session_cookie_secure=False,
+        ),
+        _valid_db_payload(
+            session_cookie_name="amvenor_auth",
+            csrf_cookie_name="amvenor_auth",
+        ),
+        _valid_db_payload(session_cookie_name="bad cookie"),
+        _valid_db_payload(csrf_cookie_name="   "),
+        _valid_db_payload(session_ttl_hours=0),
+        _valid_db_payload(session_ttl_hours=721),
+        _valid_db_payload(session_cookie_same_site="none"),
     ]
     for payload in invalid_payloads:
         with pytest.raises(ValidationError):
-            Settings.model_validate(payload)
+            IsolatedSettings.model_validate(payload)

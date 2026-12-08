@@ -23,6 +23,7 @@ def test_settings() -> Settings:
         **BASE_TEST_DB_CONFIG,
         "app_env": Environment.TEST,
         "log_level": LogLevel.INFO,
+        "session_cookie_secure": False,
     }
     return Settings.model_validate(payload)
 

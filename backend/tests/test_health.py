@@ -59,6 +59,8 @@ def test_production_disables_docs_and_reports_environment() -> None:
             "postgres_user": "test_user",
             "postgres_password": "prod-test-password",
             "postgres_db": "test_db",
+            "db_echo": False,
+            "session_cookie_secure": True,
         },
     )
     prod_app: FastAPI = create_app(prod_settings)
