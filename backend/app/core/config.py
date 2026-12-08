@@ -26,6 +26,11 @@ class LogLevel(StrEnum):
     CRITICAL = "CRITICAL"
 
 
+class CookieSameSite(StrEnum):
+    LAX = "lax"
+    STRICT = "strict"
+
+
 class Settings(BaseSettings):
     model_config: ClassVar[SettingsConfigDict] = SettingsConfigDict(
         env_file=REPO_ROOT / ".env",
@@ -47,12 +52,27 @@ class Settings(BaseSettings):
     postgres_db: str = Field(min_length=1)
     db_echo: bool = False
 
+    # Sessions & CSRF cookies
+    session_cookie_name: str = Field(default="amvenor_session", min_length=1)
+    csrf_cookie_name: str = Field(default="amvenor_csrf", min_length=1)
+    session_ttl_hours: int = Field(default=168, ge=1, le=720)
+    session_cookie_secure: bool = True
+    session_cookie_same_site: CookieSameSite = CookieSameSite.LAX
+
     @field_validator("app_name", "postgres_host", "postgres_user", "postgres_db")
     @classmethod
     def validate_non_blank(cls, value: str) -> str:
         stripped: str = value.strip()
         if not stripped:
             raise ValueError("Value must not be blank.")
+        return stripped
+
+    @field_validator("session_cookie_name", "csrf_cookie_name")
+    @classmethod
+    def validate_cookie_name(cls, value: str) -> str:
+        stripped: str = value.strip()
+        if not stripped or any(ch.isspace() for ch in stripped):
+            raise ValueError("Cookie name must be non-blank without whitespace.")
         return stripped
 
     @field_validator("api_v1_prefix")
@@ -70,11 +90,21 @@ class Settings(BaseSettings):
             raise ValueError("POSTGRES_PASSWORD must not be blank.")
         if self.is_production and self.db_echo:
             raise ValueError("DB_ECHO must be disabled in production.")
+        if self.is_production and not self.session_cookie_secure:
+            raise ValueError("SESSION_COOKIE_SECURE must be enabled in production.")
+        if self.session_cookie_name == self.csrf_cookie_name:
+            raise ValueError(
+                "SESSION_COOKIE_NAME and CSRF_COOKIE_NAME must be distinct.",
+            )
         return self
 
     @property
     def is_production(self) -> bool:
         return self.app_env is Environment.PRODUCTION
+
+    @property
+    def session_ttl_seconds(self) -> int:
+        return self.session_ttl_hours * 3600
 
     @property
     def database_url(self) -> URL:

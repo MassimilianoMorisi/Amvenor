@@ -2,12 +2,13 @@ import logging
 from http import HTTPStatus
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.api.deps import get_app_settings
 from app.core.config import Environment, Settings
 from app.core.errors import AppError
 from app.db.session import get_db
@@ -27,13 +28,6 @@ class ReadinessResponse(BaseModel):
     service: str
     environment: Environment
     database: Literal["ok"]
-
-
-def get_app_settings(request: Request) -> Settings:
-    settings: object = request.app.state.settings
-    if not isinstance(settings, Settings):
-        raise RuntimeError("Application settings are not initialized.")
-    return settings
 
 
 @router.get("/health", response_model=HealthResponse)
