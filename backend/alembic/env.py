@@ -7,7 +7,7 @@ from sqlalchemy.pool import NullPool
 
 from alembic import context
 from app.core.config import Settings, get_settings
-from app.db.base import Base
+from app.models import Base
 
 config: Config = context.config
 
