@@ -1,69 +1,19 @@
 from http import HTTPStatus
-from typing import Annotated, ClassVar, Final
+from typing import Annotated, Final
 
 import pytest
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 from httpx2 import Response
-from pydantic import Field, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
-from app.core.config import (
-    REPO_ROOT,
-    Environment,
-    LogLevel,
-    Settings,
-    get_settings,
-)
+from app.core.config import Settings
 from app.db.session import create_db_engine, get_db
 from app.main import create_app
 
 pytestmark: Final[pytest.MarkDecorator] = pytest.mark.integration
-
-
-class IntegrationTestDBConfig(BaseSettings):
-    model_config: ClassVar[SettingsConfigDict] = SettingsConfigDict(
-        env_file=REPO_ROOT / ".env",
-        env_file_encoding="utf-8",
-        extra="ignore",
-        frozen=True,
-    )
-
-    postgres_test_db: str = Field(default="amvenor_test", min_length=1)
-
-    @field_validator("postgres_test_db")
-    @classmethod
-    def validate_non_blank(cls, value: str) -> str:
-        stripped: str = value.strip()
-        if not stripped:
-            raise ValueError("POSTGRES_TEST_DB must not be blank.")
-        return stripped
-
-
-@pytest.fixture(scope="module")
-def integration_settings() -> Settings:
-    base_settings: Settings = get_settings()
-    test_db_config: IntegrationTestDBConfig = IntegrationTestDBConfig()
-    test_db_name: str = test_db_config.postgres_test_db
-
-    if test_db_name == base_settings.postgres_db:
-        raise RuntimeError(
-            "Refusing to run integration tests against POSTGRES_DB "
-            f"({base_settings.postgres_db!r}). "
-            "Set POSTGRES_TEST_DB to an isolated test database.",
-        )
-
-    return base_settings.model_copy(
-        update={
-            "app_env": Environment.TEST,
-            "log_level": LogLevel.INFO,
-            "postgres_db": test_db_name,
-            "db_echo": False,
-        },
-    )
 
 
 def test_postgres_engine_connects_to_isolated_test_database(
