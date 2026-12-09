@@ -47,7 +47,7 @@ It starts as a focused, reliable tool for personal daily use and is architected 
 - **Financial Integrity Rules:**
   - `Decimal` in Python, `NUMERIC` in PostgreSQL, strings in JSON/UI; zero floating-point arithmetic for money.
   - Every account and ledger entry stores its currency code.
-  - Minimal, immutable double-entry ledger hidden behind a simple UI (exact schema and rounding rules finalized in Phase 7).
+  - Minimal, immutable double-entry ledger hidden behind a simple UI (schema, precision, and immutability rules defined in `ADR-0005`).
   - Strict per-user data isolation enforced and tested on every endpoint.
 - **Git & Quality Conventions:**
   - Permanent branches: `main` (stable releases) and `develop` (integration). Work happens on short-lived branches (`feature/*`, `fix/*`, `refactor/*`, `docs/*`).
@@ -76,3 +76,5 @@ Key architectural decisions are tracked individually in [`docs/adr/`](./adr/):
 - [ADR-0001: MVP Scope & Single-Currency Constraint](./adr/0001-mvp-scope-single-currency.md)
 - [ADR-0002: Modular Monolith in a Single Repository](./adr/0002-modular-monolith-repository.md)
 - [ADR-0003: Thin Frontend & Same-Origin `/api` Boundary](./adr/0003-thin-frontend-same-origin-api.md)
+- [ADR-0004: Database-Backed Sessions, Argon2id Passwords & CSRF Protection](./adr/0004-session-auth-and-csrf.md)
+- [ADR-0005: Minimal Double-Entry Ledger, Precision Rules & Immutability](./adr/0005-minimal-double-entry-ledger.md)

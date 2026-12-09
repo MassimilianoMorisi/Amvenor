@@ -1,15 +1,25 @@
 # AMVENOR
 
-> *Your entire financial life, beautifully organized.*
+> _Your entire financial life, beautifully organized._
 
 AMVENOR is a personal financial platform designed as an **All-in-One Financial Operating System**. It starts as a reliable tool for personal daily use and is architected from day one to evolve into a multi-user SaaS without rewriting its core data model, security boundaries, or financial engine.
 
 - [Project Blueprint](./docs/blueprint.md)
 - [Architecture Decision Records (ADRs)](./docs/adr/)
 
+## MVP Features (`v0.1.0`)
+
+- **Authentication & Onboarding:** Email/password registration and login (Argon2id + database-backed `HttpOnly` sessions + per-session CSRF protection), profile management, and single base-currency selection locked once financial records exist.
+- **Accounts:** Cash, bank, and credit card accounts with opening balances, archiving, and ledger-derived balances.
+- **Categories:** Pre-populated default categories plus custom two-level categories (`Category` → optional `Subcategory`) for income and expenses.
+- **Transactions & Double-Entry Ledger:** Manual income, expenses, and account-to-account transfers backed by an immutable double-entry ledger (edits and deletions post automatic reversals without mutating historical entries) using exact decimal precision (`NUMERIC(19, 4)` / Python `Decimal`).
+- **Monthly Dashboard:** Month-by-month income, expenses, net cashflow, total balance, active account balances, expense breakdown by category, and recent transactions (automatically excluding opening balances and transfers from monthly income/expense totals).
+- **Data Export:** Filterable RFC 4180 CSV export for active transactions (with formula-injection protection) and full structured JSON export including profile, accounts, categories, transactions, and immutable journal audit entries.
+- **Responsive UI:** Desktop and mobile navigation shell, light and dark themes, and consistent loading, empty, error, and validation states.
+
 ## Tech Stack
 
-- **Backend:** Python 3.14 (`uv`), FastAPI, SQLAlchemy 2.x, Pydantic, Alembic
+- **Backend:** Python 3.14 (`uv`), FastAPI, SQLAlchemy 2.x, Pydantic, Alembic, Argon2id
 - **Frontend:** Next.js, React, TypeScript, Tailwind CSS (`npm`, Node.js 26 LTS)
 - **Database:** PostgreSQL 19 (via Docker Compose in development)
 
@@ -19,25 +29,32 @@ AMVENOR is a personal financial platform designed as an **All-in-One Financial O
 amvenor/
 ├── compose.yaml        # Local PostgreSQL service
 ├── .env.example        # Environment variable template
-├── .editorconfig       # Basic editor formatting rules
-├── .gitattributes      # Line-ending normalization (LF)
-├── .gitignore          # Ignored files and local secrets
-├── README.md
+├── backend/
+│   ├── alembic/        # Alembic migration environment and versioned scripts
+│   ├── alembic.ini     # Alembic CLI configuration (URL loaded from Settings)
+│   ├── app/            # FastAPI app (auth, accounts, categories, ledger, dashboard, export)
+│   ├── tests/          # Automated pytest unit and PostgreSQL integration suite
+│   ├── pyproject.toml  # Python dependencies and Ruff/mypy/pytest configuration
+│   └── uv.lock         # Locked dependency tree
+├── frontend/
+│   ├── src/
+│   │   ├── app/        # Next.js App Router pages (overview, auth, accounts, categories, transactions, export, profile)
+│   │   ├── components/ # Auth provider/guards, responsive shell, dashboard workspace, UI state primitives
+│   │   └── lib/        # Typed same-origin /api client, currencies, string-based money helpers
+│   ├── next.config.ts  # Next.js configuration and development /api rewrite
+│   ├── package.json    # Frontend dependencies and quality check scripts
+│   └── tsconfig.json   # Strict TypeScript compiler configuration
 └── docs/
     ├── blueprint.md    # Product scope, architecture, and risks
-    └── adr/            # Architecture Decision Records
+    └── adr/            # Architecture Decision Records (ADR-0001 through ADR-0005)
 ```
-
-**Planned modules (added on demand):**
-- `backend/` *(Phases 3–4)* — FastAPI application (`app/`), Alembic database migrations (`alembic/`), and `pytest` test suite (`tests/`).
-- `frontend/` *(Phase 5)* — Next.js application.
 
 ## Prerequisites
 
 - **Git** (configured with SSH authentication for GitHub)
 - **Docker & Docker Compose**
-  - *Windows:* WSL 2 (Ubuntu) + Docker Desktop with WSL integration enabled
-  - *Linux:* Docker Engine + Docker Compose plugin
+  - _Windows:_ WSL 2 (Ubuntu) + Docker Desktop with WSL integration enabled
+  - _Linux:_ Docker Engine + Docker Compose plugin
 - **Python 3.14** managed via [`uv`](https://docs.astral.sh/uv/)
 - **Node.js 26 LTS** & `npm`
 
@@ -48,7 +65,7 @@ amvenor/
 1. **Clone the repository:**
 
    ```bash
-   git clone git@github.com:MassimilianoMorisi/Amvenor.git
+   git clone git@github.com:MassimilianoMorisi/amvenor.git
    cd amvenor
    ```
 
@@ -58,27 +75,97 @@ amvenor/
    cp .env.example .env
    ```
 
-   Open `.env` and replace `POSTGRES_PASSWORD` with a local development password.
+   Open `.env` and replace `POSTGRES_PASSWORD` with a local development password (avoid unquoted `$` characters so Docker Compose and Python parse it identically).
 
 3. **Start PostgreSQL:**
 
    ```bash
    docker compose up -d
-   ```
-
-4. **Verify the database is healthy and reachable:**
-
-   ```bash
    docker compose ps
    ```
 
-   Wait until the `db` service shows `(healthy)`, then run a test query (adjust `amvenor` and `amvenor_dev` if you changed them in `.env`):
+   Wait until the `db` service shows `(healthy)`, then optionally verify connectivity:
 
    ```bash
    docker compose exec db psql -U amvenor -d amvenor_dev -c "SELECT version();"
    ```
 
-To stop the database without losing data, run `docker compose down`. Use `docker compose down -v` only if you intentionally want to wipe the local database volume.
+   Create the isolated test database once (matching `POSTGRES_TEST_DB` in `.env`, default `amvenor_test`) so automated integration tests never touch `amvenor_dev`:
+
+   ```bash
+   docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d postgres -c "CREATE DATABASE amvenor_test;"'
+   ```
+
+   To stop the database without losing data, run `docker compose down`. Use `docker compose down -v` only if you intentionally want to wipe the local database volume.
+
+4. **Install backend dependencies, run migrations, and start the API:**
+
+   ```bash
+   cd backend
+   uv sync
+   uv run alembic upgrade head
+   uv run uvicorn app.main:app --reload
+   ```
+
+   Verify the API and database readiness:
+
+   ```bash
+   curl http://127.0.0.1:8000/api/v1/health
+   curl http://127.0.0.1:8000/api/v1/health/ready
+   ```
+
+   Interactive OpenAPI docs are available at `http://127.0.0.1:8000/docs` in non-production environments.
+
+5. **Install frontend dependencies and run the web app:**
+
+   In a separate terminal from the repository root:
+
+   ```bash
+   cd frontend
+   npm install
+   npm run dev
+   ```
+
+   Open `http://localhost:3000`. API requests to `/api/*` are forwarded to `API_BACKEND_URL` (default `http://127.0.0.1:8000`) via Next.js rewrites.
+
+## Database Migrations
+
+Run from inside `backend/` (with PostgreSQL running):
+
+```bash
+uv run alembic current
+uv run alembic upgrade head
+uv run alembic check
+```
+
+## Backend Quality Checks
+
+Run from inside `backend/`:
+
+```bash
+uv run ruff check .
+uv run ruff format --check .
+uv run mypy app tests alembic/env.py
+uv run pytest
+```
+
+`uv run pytest` executes both unit tests and PostgreSQL integration tests against `POSTGRES_TEST_DB`. To run only one group:
+
+```bash
+uv run pytest -m "not integration"
+uv run pytest -m integration
+```
+
+## Frontend Quality Checks
+
+Run from inside `frontend/`:
+
+```bash
+npm run lint
+npm run typecheck
+npm run format:check
+npm run build
+```
 
 ## Git Workflow
 

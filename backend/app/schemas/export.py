@@ -1,0 +1,46 @@
+import uuid
+from datetime import date, datetime
+from typing import Literal
+
+from pydantic import BaseModel
+
+from app.models.account import AccountType
+from app.models.ledger import JournalEntryType
+from app.schemas.account import AccountResponse
+from app.schemas.category import CategoryResponse
+from app.schemas.transaction import TransactionResponse
+from app.schemas.user import UserResponse
+
+
+class ExportJournalLine(BaseModel):
+    id: uuid.UUID
+    account_id: uuid.UUID
+    account_name: str
+    account_type: AccountType
+    is_system_account: bool
+    currency: str
+    amount: str
+
+
+class ExportJournalEntry(BaseModel):
+    id: uuid.UUID
+    entry_type: JournalEntryType
+    transaction_date: date
+    description: str
+    notes: str | None
+    category_id: uuid.UUID | None
+    category_name: str | None
+    reverses_entry_id: uuid.UUID | None
+    supersedes_entry_id: uuid.UUID | None
+    created_at: datetime
+    lines: list[ExportJournalLine]
+
+
+class FullDataExportResponse(BaseModel):
+    schema_version: Literal["1.0"] = "1.0"
+    exported_at: datetime
+    user: UserResponse
+    accounts: list[AccountResponse]
+    categories: list[CategoryResponse]
+    transactions: list[TransactionResponse]
+    journal_entries: list[ExportJournalEntry]

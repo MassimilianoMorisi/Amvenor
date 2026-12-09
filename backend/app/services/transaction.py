@@ -1,0 +1,503 @@
+import uuid
+from datetime import date
+from decimal import Decimal
+from http import HTTPStatus
+from typing import Final
+
+from sqlalchemy import exists, or_, select
+from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.sql import Select
+
+from app.core.errors import AppError, ValidationErrorItem
+from app.core.money import format_money, validate_money_precision
+from app.models.account import Account, AccountType
+from app.models.category import Category, CategoryKind
+from app.models.ledger import JournalEntry, JournalEntryType, JournalLine
+from app.models.user import User
+from app.schemas.transaction import (
+    CreateTransactionRequest,
+    TransactionPayload,
+    TransactionResponse,
+    TransactionType,
+    UpdateTransactionRequest,
+)
+from app.services.ledger import (
+    PostingSpec,
+    get_or_create_system_account,
+    post_journal_entry,
+    reverse_journal_entry,
+)
+
+MANUAL_ENTRY_TYPES: Final[tuple[JournalEntryType, ...]] = (
+    JournalEntryType.INCOME,
+    JournalEntryType.EXPENSE,
+    JournalEntryType.TRANSFER,
+)
+
+
+def _get_active_money_account(
+    db: Session,
+    *,
+    user_id: uuid.UUID,
+    account_id: uuid.UUID,
+) -> Account:
+    stmt: Select[Account] = select(Account).where(
+        Account.id == account_id,
+        Account.user_id == user_id,
+        Account.is_system.is_(False),
+    )
+    account: Account | None = db.scalar(stmt)
+    if account is None:
+        raise AppError(
+            status_code=HTTPStatus.NOT_FOUND,
+            code="account_not_found",
+            message="Account not found.",
+        )
+    if account.is_archived:
+        raise AppError(
+            status_code=HTTPStatus.CONFLICT,
+            code="account_archived",
+            message="Cannot post a transaction to an archived account.",
+        )
+    return account
+
+
+def _get_active_category(
+    db: Session,
+    *,
+    user_id: uuid.UUID,
+    category_id: uuid.UUID,
+    expected_kind: CategoryKind,
+) -> Category:
+    stmt: Select[Category] = select(Category).where(
+        Category.id == category_id,
+        Category.user_id == user_id,
+    )
+    category: Category | None = db.scalar(stmt)
+    if category is None:
+        raise AppError(
+            status_code=HTTPStatus.NOT_FOUND,
+            code="category_not_found",
+            message="Category not found.",
+        )
+    if category.is_archived:
+        raise AppError(
+            status_code=HTTPStatus.CONFLICT,
+            code="category_archived",
+            message="Cannot assign an archived category.",
+        )
+    if CategoryKind(category.kind) is not expected_kind:
+        raise AppError(
+            status_code=HTTPStatus.UNPROCESSABLE_ENTITY,
+            code="category_kind_mismatch",
+            message=f"Category must be of kind {expected_kind.value!r}.",
+        )
+    return category
+
+
+def _load_hydrated_entry(
+    db: Session,
+    *,
+    user_id: uuid.UUID,
+    entry_id: uuid.UUID,
+) -> JournalEntry:
+    stmt: Select[JournalEntry] = (
+        select(JournalEntry)
+        .options(
+            joinedload(JournalEntry.category),
+            joinedload(JournalEntry.lines).joinedload(JournalLine.account),
+        )
+        .where(
+            JournalEntry.id == entry_id,
+            JournalEntry.user_id == user_id,
+        )
+    )
+    entry: JournalEntry | None = db.scalars(stmt).unique().one_or_none()
+    if entry is None:
+        raise AppError(
+            status_code=HTTPStatus.NOT_FOUND,
+            code="transaction_not_found",
+            message="Transaction not found.",
+        )
+    return entry
+
+
+def _get_active_manual_entry(
+    db: Session,
+    *,
+    user_id: uuid.UUID,
+    transaction_id: uuid.UUID,
+    for_update: bool = False,
+) -> JournalEntry:
+    reversals = JournalEntry.__table__.alias("reversals")
+    stmt: Select[JournalEntry] = select(JournalEntry).where(
+        JournalEntry.id == transaction_id,
+        JournalEntry.user_id == user_id,
+        JournalEntry.entry_type.in_(MANUAL_ENTRY_TYPES),
+        ~exists(
+            select(reversals.c.id).where(
+                reversals.c.reverses_entry_id == JournalEntry.id,
+            ),
+        ),
+    )
+    if for_update:
+        stmt = stmt.with_for_update()
+
+    entry: JournalEntry | None = db.scalar(stmt)
+    if entry is None:
+        raise AppError(
+            status_code=HTTPStatus.NOT_FOUND,
+            code="transaction_not_found",
+            message="Transaction not found.",
+        )
+    return entry
+
+
+def _to_transaction_response(entry: JournalEntry) -> TransactionResponse:
+    tx_type: TransactionType = TransactionType(entry.entry_type)
+    money_lines: list[JournalLine] = [
+        line for line in entry.lines if not line.account.is_system
+    ]
+
+    primary_account: Account
+    destination_account: Account | None = None
+    amount: Decimal
+    currency: str
+
+    if tx_type is TransactionType.INCOME:
+        if len(money_lines) != 1 or money_lines[0].amount <= Decimal("0"):
+            raise ValueError("Corrupted income journal entry.")
+        primary_line: JournalLine = money_lines[0]
+        primary_account = primary_line.account
+        amount = primary_line.amount
+        currency = primary_line.currency
+    elif tx_type is TransactionType.EXPENSE:
+        if len(money_lines) != 1 or money_lines[0].amount >= Decimal("0"):
+            raise ValueError("Corrupted expense journal entry.")
+        expense_line: JournalLine = money_lines[0]
+        primary_account = expense_line.account
+        amount = -expense_line.amount
+        currency = expense_line.currency
+    else:
+        if len(money_lines) != 2:
+            raise ValueError("Corrupted transfer journal entry.")
+        source_candidates: list[JournalLine] = [
+            line for line in money_lines if line.amount < Decimal("0")
+        ]
+        dest_candidates: list[JournalLine] = [
+            line for line in money_lines if line.amount > Decimal("0")
+        ]
+        if len(source_candidates) != 1 or len(dest_candidates) != 1:
+            raise ValueError("Corrupted transfer journal entry.")
+        primary_account = source_candidates[0].account
+        destination_account = dest_candidates[0].account
+        amount = dest_candidates[0].amount
+        currency = dest_candidates[0].currency
+
+    return TransactionResponse(
+        id=entry.id,
+        transaction_type=tx_type,
+        transaction_date=entry.transaction_date,
+        amount=format_money(amount, currency),
+        currency=currency,
+        description=entry.description,
+        notes=entry.notes,
+        account_id=primary_account.id,
+        account_name=primary_account.name,
+        destination_account_id=(
+            destination_account.id if destination_account is not None else None
+        ),
+        destination_account_name=(
+            destination_account.name if destination_account is not None else None
+        ),
+        category_id=entry.category_id,
+        category_name=entry.category.name if entry.category is not None else None,
+        supersedes_entry_id=entry.supersedes_entry_id,
+        created_at=entry.created_at,
+    )
+
+
+def _stage_manual_transaction(
+    db: Session,
+    *,
+    user: User,
+    payload: TransactionPayload,
+    supersedes_entry_id: uuid.UUID | None = None,
+) -> JournalEntry:
+    if user.base_currency is None:
+        raise AppError(
+            status_code=HTTPStatus.CONFLICT,
+            code="onboarding_required",
+            message="Complete onboarding and select a base currency first.",
+        )
+
+    primary_account: Account = _get_active_money_account(
+        db,
+        user_id=user.id,
+        account_id=payload.account_id,
+    )
+    currency: str = primary_account.currency
+
+    try:
+        amount: Decimal = validate_money_precision(payload.amount, currency)
+    except ValueError as exc:
+        raise AppError(
+            status_code=HTTPStatus.UNPROCESSABLE_ENTITY,
+            code="validation_error",
+            message="Request validation failed.",
+            details=[
+                ValidationErrorItem(
+                    field="body.amount",
+                    message=str(exc),
+                    type="value_error",
+                ),
+            ],
+        ) from exc
+
+    postings: tuple[PostingSpec, PostingSpec]
+    entry_type: JournalEntryType
+    category_id: uuid.UUID | None = None
+
+    if payload.transaction_type is TransactionType.INCOME:
+        assert payload.category_id is not None
+        category: Category = _get_active_category(
+            db,
+            user_id=user.id,
+            category_id=payload.category_id,
+            expected_kind=CategoryKind.INCOME,
+        )
+        income_account: Account = get_or_create_system_account(
+            db,
+            user_id=user.id,
+            account_type=AccountType.INCOME,
+            currency=currency,
+        )
+        entry_type = JournalEntryType.INCOME
+        category_id = category.id
+        postings = (
+            PostingSpec(
+                account_id=primary_account.id,
+                currency=currency,
+                amount=amount,
+            ),
+            PostingSpec(
+                account_id=income_account.id,
+                currency=currency,
+                amount=-amount,
+            ),
+        )
+    elif payload.transaction_type is TransactionType.EXPENSE:
+        assert payload.category_id is not None
+        expense_cat: Category = _get_active_category(
+            db,
+            user_id=user.id,
+            category_id=payload.category_id,
+            expected_kind=CategoryKind.EXPENSE,
+        )
+        expense_account: Account = get_or_create_system_account(
+            db,
+            user_id=user.id,
+            account_type=AccountType.EXPENSE,
+            currency=currency,
+        )
+        entry_type = JournalEntryType.EXPENSE
+        category_id = expense_cat.id
+        postings = (
+            PostingSpec(
+                account_id=primary_account.id,
+                currency=currency,
+                amount=-amount,
+            ),
+            PostingSpec(
+                account_id=expense_account.id,
+                currency=currency,
+                amount=amount,
+            ),
+        )
+    else:
+        assert payload.destination_account_id is not None
+        destination_account: Account = _get_active_money_account(
+            db,
+            user_id=user.id,
+            account_id=payload.destination_account_id,
+        )
+        if destination_account.currency != currency:
+            raise AppError(
+                status_code=HTTPStatus.UNPROCESSABLE_ENTITY,
+                code="currency_mismatch",
+                message="Cross-currency transfers are not supported in MVP.",
+            )
+        entry_type = JournalEntryType.TRANSFER
+        postings = (
+            PostingSpec(
+                account_id=primary_account.id,
+                currency=currency,
+                amount=-amount,
+            ),
+            PostingSpec(
+                account_id=destination_account.id,
+                currency=currency,
+                amount=amount,
+            ),
+        )
+
+    return post_journal_entry(
+        db,
+        user_id=user.id,
+        entry_type=entry_type,
+        transaction_date=payload.transaction_date,
+        description=payload.description,
+        notes=payload.notes,
+        category_id=category_id,
+        postings=postings,
+        supersedes_entry_id=supersedes_entry_id,
+    )
+
+
+def list_transactions(
+    db: Session,
+    *,
+    user: User,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    account_id: uuid.UUID | None = None,
+    category_id: uuid.UUID | None = None,
+    transaction_type: TransactionType | None = None,
+    limit: int | None = 50,
+    offset: int = 0,
+) -> list[TransactionResponse]:
+    reversals = JournalEntry.__table__.alias("reversals")
+    id_stmt: Select[uuid.UUID] = select(JournalEntry.id).where(
+        JournalEntry.user_id == user.id,
+        JournalEntry.entry_type.in_(MANUAL_ENTRY_TYPES),
+        ~exists(
+            select(reversals.c.id).where(
+                reversals.c.reverses_entry_id == JournalEntry.id,
+            ),
+        ),
+    )
+
+    if date_from is not None:
+        id_stmt = id_stmt.where(JournalEntry.transaction_date >= date_from)
+    if date_to is not None:
+        id_stmt = id_stmt.where(JournalEntry.transaction_date <= date_to)
+    if transaction_type is not None:
+        id_stmt = id_stmt.where(JournalEntry.entry_type == transaction_type.value)
+    if account_id is not None:
+        id_stmt = id_stmt.where(
+            exists(
+                select(JournalLine.id).where(
+                    JournalLine.entry_id == JournalEntry.id,
+                    JournalLine.account_id == account_id,
+                ),
+            ),
+        )
+    if category_id is not None:
+        matching_cat_ids_stmt: Select[uuid.UUID] = select(Category.id).where(
+            Category.user_id == user.id,
+            or_(Category.id == category_id, Category.parent_id == category_id),
+        )
+        id_stmt = id_stmt.where(JournalEntry.category_id.in_(matching_cat_ids_stmt))
+
+    id_stmt = id_stmt.order_by(
+        JournalEntry.transaction_date.desc(),
+        JournalEntry.created_at.desc(),
+        JournalEntry.id.desc(),
+    )
+    if limit is not None:
+        id_stmt = id_stmt.limit(limit)
+    if offset > 0:
+        id_stmt = id_stmt.offset(offset)
+
+    entry_ids: list[uuid.UUID] = list(db.scalars(id_stmt).all())
+    if not entry_ids:
+        return []
+
+    hydrated_stmt: Select[JournalEntry] = (
+        select(JournalEntry)
+        .options(
+            joinedload(JournalEntry.category),
+            joinedload(JournalEntry.lines).joinedload(JournalLine.account),
+        )
+        .where(JournalEntry.id.in_(entry_ids))
+    )
+    entries_by_id: dict[uuid.UUID, JournalEntry] = {
+        entry.id: entry for entry in db.scalars(hydrated_stmt).unique().all()
+    }
+    return [_to_transaction_response(entries_by_id[eid]) for eid in entry_ids]
+
+
+def get_transaction(
+    db: Session,
+    *,
+    user: User,
+    transaction_id: uuid.UUID,
+) -> TransactionResponse:
+    _get_active_manual_entry(db, user_id=user.id, transaction_id=transaction_id)
+    entry: JournalEntry = _load_hydrated_entry(
+        db,
+        user_id=user.id,
+        entry_id=transaction_id,
+    )
+    return _to_transaction_response(entry)
+
+
+def create_transaction(
+    db: Session,
+    *,
+    user: User,
+    payload: CreateTransactionRequest,
+) -> TransactionResponse:
+    entry: JournalEntry = _stage_manual_transaction(db, user=user, payload=payload)
+    db.commit()
+    hydrated: JournalEntry = _load_hydrated_entry(
+        db,
+        user_id=user.id,
+        entry_id=entry.id,
+    )
+    return _to_transaction_response(hydrated)
+
+
+def update_transaction(
+    db: Session,
+    *,
+    user: User,
+    transaction_id: uuid.UUID,
+    payload: UpdateTransactionRequest,
+) -> TransactionResponse:
+    original: JournalEntry = _get_active_manual_entry(
+        db,
+        user_id=user.id,
+        transaction_id=transaction_id,
+        for_update=True,
+    )
+    reverse_journal_entry(db, user_id=user.id, entry=original)
+    replacement: JournalEntry = _stage_manual_transaction(
+        db,
+        user=user,
+        payload=payload,
+        supersedes_entry_id=original.id,
+    )
+    db.commit()
+    hydrated: JournalEntry = _load_hydrated_entry(
+        db,
+        user_id=user.id,
+        entry_id=replacement.id,
+    )
+    return _to_transaction_response(hydrated)
+
+
+def delete_transaction(
+    db: Session,
+    *,
+    user: User,
+    transaction_id: uuid.UUID,
+) -> None:
+    original: JournalEntry = _get_active_manual_entry(
+        db,
+        user_id=user.id,
+        transaction_id=transaction_id,
+        for_update=True,
+    )
+    reverse_journal_entry(db, user_id=user.id, entry=original)
+    db.commit()
