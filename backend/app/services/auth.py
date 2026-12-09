@@ -21,6 +21,7 @@ from app.core.security import (
 )
 from app.models.session import UserSession
 from app.models.user import User
+from app.services.default_categories import seed_default_categories
 
 LAST_SEEN_UPDATE_INTERVAL: Final[timedelta] = timedelta(minutes=5)
 
@@ -77,6 +78,7 @@ def register_user(
 
     try:
         db.flush()
+        seed_default_categories(db, user_id=user.id)
         created_session: CreatedSession = _create_user_session(
             db,
             user=user,
