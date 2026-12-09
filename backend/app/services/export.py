@@ -1,0 +1,193 @@
+import csv
+import io
+import uuid
+from datetime import UTC, date, datetime
+from decimal import Decimal
+from typing import Final
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.sql import Select
+
+from app.core.money import format_money
+from app.models.account import Account, AccountType
+from app.models.category import Category
+from app.models.ledger import JournalEntry, JournalEntryType, JournalLine
+from app.models.user import User
+from app.schemas.account import AccountResponse
+from app.schemas.category import CategoryResponse
+from app.schemas.export import (
+    ExportJournalEntry,
+    ExportJournalLine,
+    FullDataExportResponse,
+)
+from app.schemas.transaction import TransactionResponse, TransactionType
+from app.schemas.user import UserResponse
+from app.services.account import list_accounts
+from app.services.category import list_categories
+from app.services.transaction import list_transactions
+
+CSV_FORMULA_PREFIXES: Final[tuple[str, ...]] = ("=", "+", "-", "@", "\t", "\r")
+CSV_FORMULA_LEADING_CHARS: Final[tuple[str, ...]] = ("=", "+", "-", "@")
+CSV_HEADERS: Final[tuple[str, ...]] = (
+    "id",
+    "transaction_date",
+    "transaction_type",
+    "amount",
+    "currency",
+    "description",
+    "account_name",
+    "destination_account_name",
+    "category_name",
+    "notes",
+    "created_at",
+)
+
+
+def sanitize_csv_cell(value: str | None) -> str:
+    """Neutralize spreadsheet formula injection on user-supplied text cells."""
+    if value is None or not value:
+        return ""
+    if value.startswith(CSV_FORMULA_PREFIXES) or value.lstrip(" ").startswith(
+        CSV_FORMULA_LEADING_CHARS,
+    ):
+        return f"'{value}"
+    return value
+
+
+def export_transactions_csv(
+    db: Session,
+    *,
+    user: User,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    account_id: uuid.UUID | None = None,
+    category_id: uuid.UUID | None = None,
+    transaction_type: TransactionType | None = None,
+) -> str:
+    transactions: list[TransactionResponse] = list_transactions(
+        db,
+        user=user,
+        date_from=date_from,
+        date_to=date_to,
+        account_id=account_id,
+        category_id=category_id,
+        transaction_type=transaction_type,
+        limit=None,
+        offset=0,
+    )
+
+    buffer: io.StringIO = io.StringIO()
+    writer = csv.writer(buffer, lineterminator="\r\n")
+    writer.writerow(CSV_HEADERS)
+
+    for tx in transactions:
+        writer.writerow(
+            [
+                str(tx.id),
+                tx.transaction_date.isoformat(),
+                tx.transaction_type.value,
+                tx.amount,
+                tx.currency,
+                sanitize_csv_cell(tx.description),
+                sanitize_csv_cell(tx.account_name),
+                sanitize_csv_cell(tx.destination_account_name),
+                sanitize_csv_cell(tx.category_name),
+                sanitize_csv_cell(tx.notes),
+                tx.created_at.isoformat(),
+            ],
+        )
+
+    return buffer.getvalue()
+
+
+def export_full_user_data(
+    db: Session,
+    *,
+    user: User,
+) -> FullDataExportResponse:
+    account_items: list[tuple[Account, Decimal]] = list_accounts(
+        db,
+        user=user,
+        include_archived=True,
+    )
+    accounts: list[AccountResponse] = [
+        AccountResponse.from_account(account, balance=balance)
+        for account, balance in account_items
+    ]
+
+    category_models: list[Category] = list_categories(
+        db,
+        user=user,
+        include_archived=True,
+    )
+    categories: list[CategoryResponse] = [
+        CategoryResponse.from_category(category) for category in category_models
+    ]
+
+    transactions: list[TransactionResponse] = list_transactions(
+        db,
+        user=user,
+        limit=None,
+        offset=0,
+    )
+
+    entries_stmt: Select[JournalEntry] = (
+        select(JournalEntry)
+        .options(
+            joinedload(JournalEntry.category),
+            joinedload(JournalEntry.lines).joinedload(JournalLine.account),
+        )
+        .where(JournalEntry.user_id == user.id)
+        .order_by(
+            JournalEntry.transaction_date.asc(),
+            JournalEntry.created_at.asc(),
+            JournalEntry.id.asc(),
+        )
+    )
+    entries: list[JournalEntry] = list(db.scalars(entries_stmt).unique().all())
+
+    journal_entries: list[ExportJournalEntry] = []
+    for entry in entries:
+        sorted_lines: list[JournalLine] = sorted(
+            entry.lines,
+            key=lambda line: (line.account.is_system, str(line.id)),
+        )
+        export_lines: list[ExportJournalLine] = [
+            ExportJournalLine(
+                id=line.id,
+                account_id=line.account_id,
+                account_name=line.account.name,
+                account_type=AccountType(line.account.account_type),
+                is_system_account=line.account.is_system,
+                currency=line.currency,
+                amount=format_money(line.amount, line.currency),
+            )
+            for line in sorted_lines
+        ]
+        journal_entries.append(
+            ExportJournalEntry(
+                id=entry.id,
+                entry_type=JournalEntryType(entry.entry_type),
+                transaction_date=entry.transaction_date,
+                description=entry.description,
+                notes=entry.notes,
+                category_id=entry.category_id,
+                category_name=(
+                    entry.category.name if entry.category is not None else None
+                ),
+                reverses_entry_id=entry.reverses_entry_id,
+                supersedes_entry_id=entry.supersedes_entry_id,
+                created_at=entry.created_at,
+                lines=export_lines,
+            ),
+        )
+
+    return FullDataExportResponse(
+        exported_at=datetime.now(UTC),
+        user=UserResponse.from_user(user),
+        accounts=accounts,
+        categories=categories,
+        transactions=transactions,
+        journal_entries=journal_entries,
+    )

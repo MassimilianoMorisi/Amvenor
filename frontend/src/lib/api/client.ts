@@ -287,3 +287,84 @@ export function apiDelete<TResponse = void>(
     method: "DELETE",
   });
 }
+
+export interface DownloadedFile {
+  readonly blob: Blob;
+  readonly filename: string;
+}
+
+export interface ApiDownloadOptions {
+  readonly accept?: string;
+  readonly defaultFilename: string;
+  readonly signal?: AbortSignal;
+}
+
+function extractFilename(
+  contentDisposition: string | null,
+  fallback: string,
+): string {
+  if (!contentDisposition) {
+    return fallback;
+  }
+
+  const match: RegExpMatchArray | null =
+    contentDisposition.match(/filename="([^"]+)"/i);
+  const extracted: string | undefined = match?.[1]?.trim();
+  return extracted || fallback;
+}
+
+export async function apiDownload(
+  path: string,
+  options: ApiDownloadOptions,
+): Promise<DownloadedFile> {
+  const normalizedPath: string = assertSameOriginApiPath(path);
+  const headers: Headers = new Headers();
+  if (options.accept) {
+    headers.set("Accept", options.accept);
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(normalizedPath, {
+      method: "GET",
+      headers,
+      credentials: "include",
+      signal: options.signal,
+    });
+  } catch (error: unknown) {
+    if (isAbortError(error)) {
+      throw error;
+    }
+    throw new ApiClientError({
+      status: 0,
+      code: "network_error",
+      message: "Unable to reach the AMVENOR API.",
+    });
+  }
+
+  if (!response.ok) {
+    const payload: unknown = await parseJsonSafely(response);
+    if (isApiErrorResponse(payload)) {
+      throw new ApiClientError({
+        status: response.status,
+        code: payload.error.code,
+        message: payload.error.message,
+        details: payload.error.details,
+      });
+    }
+
+    throw new ApiClientError({
+      status: response.status,
+      code: `http_${response.status}`,
+      message:
+        response.statusText || `Request failed with status ${response.status}.`,
+    });
+  }
+
+  const blob: Blob = await response.blob();
+  const filename: string = extractFilename(
+    response.headers.get("Content-Disposition"),
+    options.defaultFilename,
+  );
+  return { blob, filename };
+}

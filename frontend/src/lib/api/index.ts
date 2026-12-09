@@ -1,6 +1,7 @@
 export {
   ApiClientError,
   apiDelete,
+  apiDownload,
   apiGet,
   apiPatch,
   apiPost,
@@ -8,7 +9,12 @@ export {
   apiRequest,
   extractValidationFieldErrors,
 } from "./client";
-export type { ApiRequestOptions, HttpMethod } from "./client";
+export type {
+  ApiDownloadOptions,
+  ApiRequestOptions,
+  DownloadedFile,
+  HttpMethod,
+} from "./client";
 export {
   createAccount,
   deleteAccount,
@@ -28,6 +34,8 @@ export {
   listCategories,
   updateCategory,
 } from "./categories";
+export { getDashboardSummary } from "./dashboard";
+export { downloadFullDataJson, downloadTransactionsCsv } from "./export";
 export { getHealth, getReadiness } from "./health";
 export {
   createTransaction,
@@ -44,8 +52,11 @@ export type {
   AppEnvironment,
   CategoryKind,
   CategoryResponse,
+  CategorySpendingItem,
   CreateAccountPayload,
   CreateCategoryPayload,
+  CsvExportFilters,
+  DashboardSummaryResponse,
   HealthResponse,
   LoginPayload,
   ReadinessResponse,

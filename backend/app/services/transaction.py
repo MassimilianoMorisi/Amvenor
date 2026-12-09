@@ -363,7 +363,7 @@ def list_transactions(
     account_id: uuid.UUID | None = None,
     category_id: uuid.UUID | None = None,
     transaction_type: TransactionType | None = None,
-    limit: int = 50,
+    limit: int | None = 50,
     offset: int = 0,
 ) -> list[TransactionResponse]:
     reversals = JournalEntry.__table__.alias("reversals")
@@ -399,15 +399,16 @@ def list_transactions(
         )
         id_stmt = id_stmt.where(JournalEntry.category_id.in_(matching_cat_ids_stmt))
 
-    id_stmt = (
-        id_stmt.order_by(
-            JournalEntry.transaction_date.desc(),
-            JournalEntry.created_at.desc(),
-            JournalEntry.id.desc(),
-        )
-        .limit(limit)
-        .offset(offset)
+    id_stmt = id_stmt.order_by(
+        JournalEntry.transaction_date.desc(),
+        JournalEntry.created_at.desc(),
+        JournalEntry.id.desc(),
     )
+    if limit is not None:
+        id_stmt = id_stmt.limit(limit)
+    if offset > 0:
+        id_stmt = id_stmt.offset(offset)
+
     entry_ids: list[uuid.UUID] = list(db.scalars(id_stmt).all())
     if not entry_ids:
         return []
