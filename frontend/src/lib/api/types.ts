@@ -149,3 +149,24 @@ export interface TransactionListFilters {
   readonly limit?: number;
   readonly offset?: number;
 }
+
+export interface CategorySpendingItem {
+  readonly category_id: string;
+  readonly category_name: string;
+  readonly parent_category_name: string | null;
+  readonly amount: string;
+}
+
+export interface DashboardSummaryResponse {
+  readonly month: string;
+  readonly period_start: string;
+  readonly period_end: string;
+  readonly currency: string;
+  readonly monthly_income: string;
+  readonly monthly_expense: string;
+  readonly net_cashflow: string;
+  readonly total_balance: string;
+  readonly accounts: readonly AccountResponse[];
+  readonly expense_by_category: readonly CategorySpendingItem[];
+  readonly recent_transactions: readonly TransactionResponse[];
+}
