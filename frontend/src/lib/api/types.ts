@@ -170,3 +170,11 @@ export interface DashboardSummaryResponse {
   readonly expense_by_category: readonly CategorySpendingItem[];
   readonly recent_transactions: readonly TransactionResponse[];
 }
+
+export interface CsvExportFilters {
+  readonly date_from?: string;
+  readonly date_to?: string;
+  readonly account_id?: string;
+  readonly category_id?: string;
+  readonly transaction_type?: TransactionType;
+}
