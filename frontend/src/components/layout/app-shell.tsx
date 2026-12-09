@@ -18,9 +18,13 @@ interface NavItem {
 function getNavItems(isAuthenticated: boolean): readonly NavItem[] {
   return [
     { label: "Overview", href: "/", available: true },
-    { label: "Accounts", href: "/accounts", available: false },
-    { label: "Transactions", href: "/transactions", available: false },
-    { label: "Categories", href: "/categories", available: false },
+    { label: "Accounts", href: "/accounts", available: isAuthenticated },
+    {
+      label: "Transactions",
+      href: "/transactions",
+      available: isAuthenticated,
+    },
+    { label: "Categories", href: "/categories", available: isAuthenticated },
     { label: "Export", href: "/export", available: false },
     { label: "Profile", href: "/profile", available: isAuthenticated },
   ];
@@ -53,7 +57,7 @@ function NavigationList({
               >
                 <span>{item.label}</span>
                 <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-neutral-500 dark:bg-neutral-800/80 dark:text-neutral-500">
-                  {item.href === "/profile" ? "Sign in" : "Soon"}
+                  {item.href === "/export" ? "Soon" : "Sign in"}
                 </span>
               </span>
             </li>
@@ -195,7 +199,9 @@ export function AppShell({ children }: AppShellProps): ReactElement {
               {isAuthenticated && user !== null && (
                 <>
                   <Link
-                    href={user.onboarding_completed ? "/profile" : "/onboarding"}
+                    href={
+                      user.onboarding_completed ? "/profile" : "/onboarding"
+                    }
                     className="hidden items-center gap-2 rounded-md px-2.5 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-100 sm:inline-flex dark:text-neutral-200 dark:hover:bg-neutral-800"
                   >
                     <span className="max-w-36 truncate">
