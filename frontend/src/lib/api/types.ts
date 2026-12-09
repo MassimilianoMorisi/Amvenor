@@ -7,8 +7,7 @@ export interface ValidationErrorItem {
 }
 
 export type ApiErrorDetails =
-  | readonly ValidationErrorItem[]
-  | Readonly<Record<string, unknown>>;
+  readonly ValidationErrorItem[] | Readonly<Record<string, unknown>>;
 
 export interface ApiErrorDetail {
   readonly code: string;
@@ -57,4 +56,96 @@ export interface LoginPayload {
 export interface UpdateProfilePayload {
   readonly display_name?: string | null;
   readonly base_currency?: string;
+}
+
+export type AccountType = "cash" | "bank" | "credit_card";
+
+export interface AccountResponse {
+  readonly id: string;
+  readonly name: string;
+  readonly account_type: AccountType;
+  readonly currency: string;
+  readonly balance: string;
+  readonly is_archived: boolean;
+  readonly created_at: string;
+  readonly updated_at: string;
+}
+
+export interface CreateAccountPayload {
+  readonly name: string;
+  readonly account_type: AccountType;
+  readonly opening_balance?: string;
+  readonly opening_balance_date?: string | null;
+  readonly currency?: string | null;
+}
+
+export interface UpdateAccountPayload {
+  readonly name?: string;
+  readonly is_archived?: boolean;
+}
+
+export type CategoryKind = "income" | "expense";
+
+export interface CategoryResponse {
+  readonly id: string;
+  readonly parent_id: string | null;
+  readonly name: string;
+  readonly kind: CategoryKind;
+  readonly is_default: boolean;
+  readonly is_archived: boolean;
+  readonly created_at: string;
+  readonly updated_at: string;
+}
+
+export interface CreateCategoryPayload {
+  readonly name: string;
+  readonly kind: CategoryKind;
+  readonly parent_id?: string | null;
+}
+
+export interface UpdateCategoryPayload {
+  readonly name?: string;
+  readonly parent_id?: string | null;
+  readonly is_archived?: boolean;
+}
+
+export type TransactionType = "income" | "expense" | "transfer";
+
+export interface TransactionPayload {
+  readonly transaction_type: TransactionType;
+  readonly transaction_date: string;
+  readonly amount: string;
+  readonly description: string;
+  readonly notes?: string | null;
+  readonly account_id: string;
+  readonly destination_account_id?: string | null;
+  readonly category_id?: string | null;
+}
+
+export interface TransactionResponse {
+  readonly id: string;
+  readonly transaction_type: TransactionType;
+  readonly transaction_date: string;
+  readonly amount: string;
+  readonly currency: string;
+  readonly description: string;
+  readonly notes: string | null;
+  readonly account_id: string;
+  readonly account_name: string;
+  readonly destination_account_id: string | null;
+  readonly destination_account_name: string | null;
+  readonly category_id: string | null;
+  readonly category_name: string | null;
+  readonly supersedes_entry_id: string | null;
+  readonly created_at: string;
+}
+
+export interface TransactionListFilters {
+  readonly date_from?: string;
+  readonly date_to?: string;
+  readonly account_id?: string;
+  readonly category_id?: string;
+  readonly transaction_type?: TransactionType;
+  readonly limit?: number;
+  readonly offset?: number;
 }
