@@ -18,7 +18,11 @@ export function OverviewWorkspace(): ReactElement {
   const { status, user, error, refreshSession } = useAuth();
 
   useEffect(() => {
-    if (status === "authenticated" && user !== null && !user.onboarding_completed) {
+    if (
+      status === "authenticated" &&
+      user !== null &&
+      !user.onboarding_completed
+    ) {
       router.replace("/onboarding");
     }
   }, [router, status, user]);
@@ -73,10 +77,44 @@ export function OverviewWorkspace(): ReactElement {
           </Link>
         </div>
 
-        <EmptyState
-          title="Your financial ledger is ready for Phase 7"
-          description="Accounts, transactions, categories, and ledger-derived balances will appear here once enabled."
-        />
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Link
+            href="/accounts"
+            className="rounded-lg border border-neutral-200 bg-white p-5 transition-colors hover:border-neutral-400 dark:border-neutral-800 dark:bg-neutral-900 dark:hover:border-neutral-600"
+          >
+            <h2 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">
+              Accounts
+            </h2>
+            <p className="mt-1 text-xs text-neutral-600 dark:text-neutral-400">
+              Manage cash, bank, and credit card accounts with opening balances.
+            </p>
+          </Link>
+
+          <Link
+            href="/transactions"
+            className="rounded-lg border border-neutral-200 bg-white p-5 transition-colors hover:border-neutral-400 dark:border-neutral-800 dark:bg-neutral-900 dark:hover:border-neutral-600"
+          >
+            <h2 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">
+              Transactions
+            </h2>
+            <p className="mt-1 text-xs text-neutral-600 dark:text-neutral-400">
+              Record, edit, and reverse income, expenses, and transfers.
+            </p>
+          </Link>
+
+          <Link
+            href="/categories"
+            className="rounded-lg border border-neutral-200 bg-white p-5 transition-colors hover:border-neutral-400 dark:border-neutral-800 dark:bg-neutral-900 dark:hover:border-neutral-600"
+          >
+            <h2 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">
+              Categories
+            </h2>
+            <p className="mt-1 text-xs text-neutral-600 dark:text-neutral-400">
+              Organize default and custom two-level income and expense
+              categories.
+            </p>
+          </Link>
+        </div>
 
         <SystemStatus />
       </div>

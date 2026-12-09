@@ -10,6 +10,9 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base
 
 if TYPE_CHECKING:
+    from app.models.account import Account
+    from app.models.category import Category
+    from app.models.ledger import JournalEntry
     from app.models.session import UserSession
 
 
@@ -54,6 +57,22 @@ class User(Base):
     )
 
     sessions: Mapped[list[UserSession]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+
+    accounts: Mapped[list[Account]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    categories: Mapped[list[Category]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    journal_entries: Mapped[list[JournalEntry]] = relationship(
         back_populates="user",
         cascade="all, delete-orphan",
         passive_deletes=True,

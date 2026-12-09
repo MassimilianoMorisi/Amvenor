@@ -265,3 +265,25 @@ export function apiPatch<TResponse>(
     json,
   });
 }
+
+export function apiPut<TResponse>(
+  path: string,
+  json: unknown,
+  options: Omit<ApiRequestOptions, "method" | "json"> = {},
+): Promise<TResponse> {
+  return apiRequest<TResponse>(path, {
+    ...options,
+    method: "PUT",
+    json,
+  });
+}
+
+export function apiDelete<TResponse = void>(
+  path: string,
+  options: Omit<ApiRequestOptions, "method" | "json"> = {},
+): Promise<TResponse> {
+  return apiRequest<TResponse>(path, {
+    ...options,
+    method: "DELETE",
+  });
+}

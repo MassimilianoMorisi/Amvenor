@@ -15,10 +15,7 @@ import { ApiClientError, getCurrentUser, logoutUser } from "@/lib/api";
 import type { UserResponse } from "@/lib/api";
 
 export type AuthStatus =
-  | "loading"
-  | "authenticated"
-  | "unauthenticated"
-  | "error";
+  "loading" | "authenticated" | "unauthenticated" | "error";
 
 export interface AuthErrorInfo {
   readonly status: number;

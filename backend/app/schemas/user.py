@@ -2,44 +2,12 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import ClassVar, Final
+from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.core.money import SUPPORTED_CURRENCIES
 from app.models.user import User
-
-SUPPORTED_CURRENCIES: Final[frozenset[str]] = frozenset(
-    {
-        "AED",
-        "AUD",
-        "BGN",
-        "BRL",
-        "CAD",
-        "CHF",
-        "CNY",
-        "CZK",
-        "DKK",
-        "EUR",
-        "GBP",
-        "HKD",
-        "HUF",
-        "ILS",
-        "INR",
-        "JPY",
-        "KRW",
-        "MXN",
-        "NOK",
-        "NZD",
-        "PLN",
-        "RON",
-        "SAR",
-        "SEK",
-        "SGD",
-        "TRY",
-        "USD",
-        "ZAR",
-    },
-)
 
 
 class UserResponse(BaseModel):
