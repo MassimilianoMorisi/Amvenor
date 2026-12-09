@@ -7,9 +7,19 @@ AMVENOR is a personal financial platform designed as an **All-in-One Financial O
 - [Project Blueprint](./docs/blueprint.md)
 - [Architecture Decision Records (ADRs)](./docs/adr/)
 
+## MVP Features (`v0.1.0`)
+
+- **Authentication & Onboarding:** Email/password registration and login (Argon2id + database-backed `HttpOnly` sessions + per-session CSRF protection), profile management, and single base-currency selection locked once financial records exist.
+- **Accounts:** Cash, bank, and credit card accounts with opening balances, archiving, and ledger-derived balances.
+- **Categories:** Pre-populated default categories plus custom two-level categories (`Category` → optional `Subcategory`) for income and expenses.
+- **Transactions & Double-Entry Ledger:** Manual income, expenses, and account-to-account transfers backed by an immutable double-entry ledger (edits and deletions post automatic reversals without mutating historical entries) using exact decimal precision (`NUMERIC(19, 4)` / Python `Decimal`).
+- **Monthly Dashboard:** Month-by-month income, expenses, net cashflow, total balance, active account balances, expense breakdown by category, and recent transactions (automatically excluding opening balances and transfers from monthly income/expense totals).
+- **Data Export:** Filterable RFC 4180 CSV export for active transactions (with formula-injection protection) and full structured JSON export including profile, accounts, categories, transactions, and immutable journal audit entries.
+- **Responsive UI:** Desktop and mobile navigation shell, light and dark themes, and consistent loading, empty, error, and validation states.
+
 ## Tech Stack
 
-- **Backend:** Python 3.14 (`uv`), FastAPI, SQLAlchemy 2.x, Pydantic, Alembic
+- **Backend:** Python 3.14 (`uv`), FastAPI, SQLAlchemy 2.x, Pydantic, Alembic, Argon2id
 - **Frontend:** Next.js, React, TypeScript, Tailwind CSS (`npm`, Node.js 26 LTS)
 - **Database:** PostgreSQL 19 (via Docker Compose in development)
 
@@ -22,21 +32,21 @@ amvenor/
 ├── backend/
 │   ├── alembic/        # Alembic migration environment and versioned scripts
 │   ├── alembic.ini     # Alembic CLI configuration (URL loaded from Settings)
-│   ├── app/            # FastAPI application (core config, logging, errors, db, API v1)
+│   ├── app/            # FastAPI app (auth, accounts, categories, ledger, dashboard, export)
 │   ├── tests/          # Automated pytest unit and PostgreSQL integration suite
 │   ├── pyproject.toml  # Python dependencies and Ruff/mypy/pytest configuration
 │   └── uv.lock         # Locked dependency tree
 ├── frontend/
 │   ├── src/
-│   │   ├── app/        # Next.js App Router pages, layout, and global styles
-│   │   ├── components/ # Responsive layout shell and UI state primitives
-│   │   └── lib/api/    # Typed same-origin /api fetch client
+│   │   ├── app/        # Next.js App Router pages (overview, auth, accounts, categories, transactions, export, profile)
+│   │   ├── components/ # Auth provider/guards, responsive shell, dashboard workspace, UI state primitives
+│   │   └── lib/        # Typed same-origin /api client, currencies, string-based money helpers
 │   ├── next.config.ts  # Next.js configuration and development /api rewrite
 │   ├── package.json    # Frontend dependencies and quality check scripts
 │   └── tsconfig.json   # Strict TypeScript compiler configuration
 └── docs/
     ├── blueprint.md    # Product scope, architecture, and risks
-    └── adr/            # Architecture Decision Records
+    └── adr/            # Architecture Decision Records (ADR-0001 through ADR-0005)
 ```
 
 ## Prerequisites

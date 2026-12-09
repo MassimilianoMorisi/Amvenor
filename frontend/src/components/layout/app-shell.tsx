@@ -25,7 +25,7 @@ function getNavItems(isAuthenticated: boolean): readonly NavItem[] {
       available: isAuthenticated,
     },
     { label: "Categories", href: "/categories", available: isAuthenticated },
-    { label: "Export", href: "/export", available: false },
+    { label: "Export", href: "/export", available: isAuthenticated },
     { label: "Profile", href: "/profile", available: isAuthenticated },
   ];
 }
@@ -57,7 +57,7 @@ function NavigationList({
               >
                 <span>{item.label}</span>
                 <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-neutral-500 dark:bg-neutral-800/80 dark:text-neutral-500">
-                  {item.href === "/export" ? "Soon" : "Sign in"}
+                  Sign in
                 </span>
               </span>
             </li>
