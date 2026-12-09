@@ -28,6 +28,7 @@ export {
   listCategories,
   updateCategory,
 } from "./categories";
+export { getDashboardSummary } from "./dashboard";
 export { getHealth, getReadiness } from "./health";
 export {
   createTransaction,
@@ -44,8 +45,10 @@ export type {
   AppEnvironment,
   CategoryKind,
   CategoryResponse,
+  CategorySpendingItem,
   CreateAccountPayload,
   CreateCategoryPayload,
+  DashboardSummaryResponse,
   HealthResponse,
   LoginPayload,
   ReadinessResponse,
