@@ -64,6 +64,8 @@ export type {
   TransactionListFilters,
   TransactionPayload,
   TransactionResponse,
+  TransactionSplitInput,
+  TransactionSplitResponse,
   TransactionType,
   UpdateAccountPayload,
   UpdateCategoryPayload,
