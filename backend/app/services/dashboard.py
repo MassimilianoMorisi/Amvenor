@@ -124,8 +124,8 @@ def get_dashboard_summary(
             parent_category.name,
             category_total_expr,
         )
-        .join(JournalEntry, JournalEntry.category_id == Category.id)
-        .join(JournalLine, JournalLine.entry_id == JournalEntry.id)
+        .join(JournalLine, JournalLine.category_id == Category.id)
+        .join(JournalEntry, JournalEntry.id == JournalLine.entry_id)
         .join(Account, Account.id == JournalLine.account_id)
         .outerjoin(parent_category, parent_category.id == Category.parent_id)
         .where(

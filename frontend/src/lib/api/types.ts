@@ -111,6 +111,20 @@ export interface UpdateCategoryPayload {
 
 export type TransactionType = "income" | "expense" | "transfer";
 
+export interface TransactionSplitInput {
+  readonly category_id: string;
+  readonly amount: string;
+  readonly memo?: string | null;
+}
+
+export interface TransactionSplitResponse {
+  readonly id: string;
+  readonly category_id: string;
+  readonly category_name: string;
+  readonly amount: string;
+  readonly memo: string | null;
+}
+
 export interface TransactionPayload {
   readonly transaction_type: TransactionType;
   readonly transaction_date: string;
@@ -120,6 +134,7 @@ export interface TransactionPayload {
   readonly account_id: string;
   readonly destination_account_id?: string | null;
   readonly category_id?: string | null;
+  readonly splits?: readonly TransactionSplitInput[] | null;
 }
 
 export interface TransactionResponse {
@@ -136,6 +151,8 @@ export interface TransactionResponse {
   readonly destination_account_name: string | null;
   readonly category_id: string | null;
   readonly category_name: string | null;
+  readonly is_split: boolean;
+  readonly splits: readonly TransactionSplitResponse[];
   readonly supersedes_entry_id: string | null;
   readonly created_at: string;
 }
