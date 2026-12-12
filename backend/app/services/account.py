@@ -155,17 +155,18 @@ def create_account(
             transaction_date=opening_date,
             description=f"Opening balance — {account.name}"[:200],
             notes=None,
-            category_id=None,
             postings=(
                 PostingSpec(
                     account_id=account.id,
                     currency=currency,
                     amount=opening_balance,
+                    line_order=0,
                 ),
                 PostingSpec(
                     account_id=equity_account.id,
                     currency=currency,
                     amount=-opening_balance,
+                    line_order=1,
                 ),
             ),
         )

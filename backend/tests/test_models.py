@@ -118,7 +118,6 @@ def test_financial_models_register_expected_tables_and_columns() -> None:
         "user_id",
         "entry_type",
         "transaction_date",
-        "category_id",
         "description",
         "notes",
         "reverses_entry_id",
@@ -129,8 +128,11 @@ def test_financial_models_register_expected_tables_and_columns() -> None:
         "id",
         "entry_id",
         "account_id",
+        "category_id",
         "currency",
         "amount",
+        "memo",
+        "line_order",
         "created_at",
     }
 
@@ -187,13 +189,11 @@ def test_financial_models_follow_naming_conventions() -> None:
     assert {
         "pk_journal_entries",
         "fk_journal_entries_user_id_users",
-        "fk_journal_entries_category_id_categories",
         "fk_journal_entries_reverses_entry_id_journal_entries",
         "fk_journal_entries_supersedes_entry_id_journal_entries",
         "uq_journal_entries_reverses_entry_id",
         "ck_journal_entries_entry_type_valid",
         "ck_journal_entries_description_non_blank",
-        "ck_journal_entries_category_matches_entry_type",
         "ck_journal_entries_reversal_link_matches_type",
         "ck_journal_entries_no_self_reversal",
         "ck_journal_entries_no_self_supersede",
@@ -201,7 +201,6 @@ def test_financial_models_follow_naming_conventions() -> None:
     }.issubset(entry_constraints)
     assert {
         "ix_journal_entries_user_id",
-        "ix_journal_entries_category_id",
         "ix_journal_entries_user_id_transaction_date",
         "ix_journal_entries_supersedes_entry_id",
     }.issubset(entry_indexes)
@@ -216,11 +215,15 @@ def test_financial_models_follow_naming_conventions() -> None:
         "pk_journal_lines",
         "fk_journal_lines_entry_id_journal_entries",
         "fk_journal_lines_account_id_accounts",
+        "fk_journal_lines_category_id_categories",
         "ck_journal_lines_currency_iso_format",
         "ck_journal_lines_amount_nonzero",
+        "ck_journal_lines_memo_non_blank",
+        "ck_journal_lines_line_order_non_negative",
     }.issubset(line_constraints)
     assert {
         "ix_journal_lines_entry_id",
         "ix_journal_lines_account_id",
+        "ix_journal_lines_category_id",
         "ix_journal_lines_account_id_currency",
     }.issubset(line_indexes)

@@ -115,4 +115,7 @@ class Account(Base):
     )
 
     user: Mapped[User] = relationship(back_populates="accounts")
-    journal_lines: Mapped[list[JournalLine]] = relationship(back_populates="account")
+    journal_lines: Mapped[list[JournalLine]] = relationship(
+        back_populates="account",
+        passive_deletes="all",
+    )
