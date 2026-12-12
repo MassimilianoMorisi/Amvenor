@@ -24,6 +24,7 @@ function getNavItems(isAuthenticated: boolean): readonly NavItem[] {
       href: "/transactions",
       available: isAuthenticated,
     },
+    { label: "Budgets", href: "/budgets", available: isAuthenticated },
     { label: "Categories", href: "/categories", available: isAuthenticated },
     { label: "Export", href: "/export", available: isAuthenticated },
     { label: "Profile", href: "/profile", available: isAuthenticated },
