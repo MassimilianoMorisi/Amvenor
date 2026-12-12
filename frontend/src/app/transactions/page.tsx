@@ -27,13 +27,17 @@ import type {
   TransactionListFilters,
   TransactionPayload,
   TransactionResponse,
+  TransactionSplitInput,
+  TransactionSplitResponse,
   TransactionType,
   UserResponse,
 } from "@/lib/api";
 import {
+  formatMinorUnits,
   formatMoneyDisplay,
   getAmountPlaceholder,
   getTodayIsoDate,
+  parseMoneyToMinorUnits,
 } from "@/lib/money";
 
 interface ApiErrorBanner {
@@ -46,6 +50,15 @@ interface GroupedCategoryOptions {
   readonly parent: CategoryResponse;
   readonly children: readonly CategoryResponse[];
 }
+
+interface SplitDraftRow {
+  readonly key: string;
+  readonly categoryId: string;
+  readonly amount: string;
+  readonly memo: string;
+}
+
+const MAX_SPLIT_ROWS = 50;
 
 function isAbortError(error: unknown): boolean {
   return error instanceof Error && error.name === "AbortError";
@@ -102,6 +115,27 @@ function groupActiveCategories(
   }));
 }
 
+function createInitialSplitRows(
+  nextKey: () => string,
+  initialCategoryId = "",
+  initialAmount = "",
+): SplitDraftRow[] {
+  return [
+    {
+      key: nextKey(),
+      categoryId: initialCategoryId,
+      amount: initialAmount,
+      memo: "",
+    },
+    {
+      key: nextKey(),
+      categoryId: "",
+      amount: "",
+      memo: "",
+    },
+  ];
+}
+
 interface TransactionsWorkspaceProps {
   readonly user: UserResponse;
 }
@@ -134,11 +168,19 @@ function TransactionsWorkspace({
   const [accountId, setAccountId] = useState<string>("");
   const [destinationAccountId, setDestinationAccountId] = useState<string>("");
   const [categoryId, setCategoryId] = useState<string>("");
+  const [isSplitMode, setIsSplitMode] = useState<boolean>(false);
+  const [splitRows, setSplitRows] = useState<SplitDraftRow[]>([]);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const controllerRef = useRef<AbortController | null>(null);
+  const splitKeyCounterRef = useRef<number>(0);
+
+  const nextSplitKey = useCallback((): string => {
+    splitKeyCounterRef.current += 1;
+    return `split-row-${splitKeyCounterRef.current}`;
+  }, []);
 
   const activeFilters: TransactionListFilters = useMemo(
     () => ({
@@ -224,6 +266,43 @@ function TransactionsWorkspace({
   const formCategoryGroups: readonly GroupedCategoryOptions[] =
     txType === "income" ? groupedIncomeCategories : groupedExpenseCategories;
 
+  const splitAllocationSummary = useMemo(() => {
+    const totalMinor: bigint | null = parseMoneyToMinorUnits(
+      amount,
+      baseCurrency,
+    );
+    let allocatedMinor: bigint = BigInt(0);
+    let hasInvalidSplitAmount = false;
+
+    for (const row of splitRows) {
+      const trimmed: string = row.amount.trim();
+      if (!trimmed) {
+        continue;
+      }
+      const parsed: bigint | null = parseMoneyToMinorUnits(
+        trimmed,
+        baseCurrency,
+      );
+      if (parsed === null || parsed <= BigInt(0)) {
+        hasInvalidSplitAmount = true;
+      } else {
+        allocatedMinor += parsed;
+      }
+    }
+
+    const remainingMinor: bigint | null =
+      totalMinor !== null && totalMinor > BigInt(0) && !hasInvalidSplitAmount
+        ? totalMinor - allocatedMinor
+        : null;
+
+    return {
+      totalMinor,
+      allocatedMinor,
+      remainingMinor,
+      hasInvalidSplitAmount,
+    };
+  }, [amount, baseCurrency, splitRows]);
+
   const resetForm = useCallback((): void => {
     setEditingTxId(null);
     setTxType("expense");
@@ -234,8 +313,53 @@ function TransactionsWorkspace({
     setAccountId("");
     setDestinationAccountId("");
     setCategoryId("");
+    setIsSplitMode(false);
+    setSplitRows([]);
     setFieldErrors({});
   }, []);
+
+  function handleToggleSplitMode(enabled: boolean): void {
+    setFieldErrors({});
+    setIsSplitMode(enabled);
+    if (enabled) {
+      setSplitRows(createInitialSplitRows(nextSplitKey, categoryId, ""));
+      setCategoryId("");
+    } else {
+      const firstCategory: string = splitRows[0]?.categoryId ?? "";
+      setCategoryId(firstCategory);
+      setSplitRows([]);
+    }
+  }
+
+  function handleUpdateSplitRow(
+    rowKey: string,
+    patch: Partial<Omit<SplitDraftRow, "key">>,
+  ): void {
+    setSplitRows((prev: SplitDraftRow[]): SplitDraftRow[] =>
+      prev.map((row: SplitDraftRow): SplitDraftRow =>
+        row.key === rowKey ? { ...row, ...patch } : row,
+      ),
+    );
+  }
+
+  function handleAddSplitRow(): void {
+    if (splitRows.length >= MAX_SPLIT_ROWS) {
+      return;
+    }
+    setSplitRows((prev: SplitDraftRow[]): SplitDraftRow[] => [
+      ...prev,
+      { key: nextSplitKey(), categoryId: "", amount: "", memo: "" },
+    ]);
+  }
+
+  function handleRemoveSplitRow(rowKey: string): void {
+    if (splitRows.length <= 2) {
+      return;
+    }
+    setSplitRows((prev: SplitDraftRow[]): SplitDraftRow[] =>
+      prev.filter((row: SplitDraftRow): boolean => row.key !== rowKey),
+    );
+  }
 
   function startEditing(tx: TransactionResponse): void {
     setActionError(null);
@@ -248,7 +372,23 @@ function TransactionsWorkspace({
     setNotes(tx.notes ?? "");
     setAccountId(tx.account_id);
     setDestinationAccountId(tx.destination_account_id ?? "");
-    setCategoryId(tx.category_id ?? "");
+
+    if (tx.is_split && tx.splits.length >= 2) {
+      setIsSplitMode(true);
+      setCategoryId("");
+      setSplitRows(
+        tx.splits.map((split: TransactionSplitResponse): SplitDraftRow => ({
+          key: nextSplitKey(),
+          categoryId: split.category_id,
+          amount: split.amount,
+          memo: split.memo ?? "",
+        })),
+      );
+    } else {
+      setIsSplitMode(false);
+      setCategoryId(tx.category_id ?? "");
+      setSplitRows([]);
+    }
   }
 
   async function submitTransactionForm(): Promise<void> {
@@ -269,6 +409,9 @@ function TransactionsWorkspace({
     if (!resolvedAccountId) {
       localErrors.account_id = "Please select an account.";
     }
+
+    let splitInputs: TransactionSplitInput[] | null = null;
+
     if (txType === "transfer") {
       if (!destinationAccountId) {
         localErrors.destination_account_id =
@@ -276,6 +419,57 @@ function TransactionsWorkspace({
       } else if (destinationAccountId === resolvedAccountId) {
         localErrors.destination_account_id =
           "Destination account must differ from source account.";
+      }
+    } else if (isSplitMode) {
+      if (splitRows.length < 2) {
+        localErrors.splits = "Split transactions require at least two items.";
+      } else {
+        const totalMinor: bigint | null = parseMoneyToMinorUnits(
+          trimmedAmount,
+          baseCurrency,
+        );
+        let splitsMinorSum: bigint = BigInt(0);
+        let allSplitAmountsValid = true;
+        const prepared: TransactionSplitInput[] = [];
+
+        splitRows.forEach((row: SplitDraftRow, index: number): void => {
+          if (!row.categoryId) {
+            localErrors[`splits.${index}.category_id`] =
+              "Please select a category.";
+          }
+          const trimmedRowAmount: string = row.amount.trim();
+          const parsedRowAmount: bigint | null = parseMoneyToMinorUnits(
+            trimmedRowAmount,
+            baseCurrency,
+          );
+          if (!trimmedRowAmount) {
+            localErrors[`splits.${index}.amount`] = "Amount is required.";
+            allSplitAmountsValid = false;
+          } else if (parsedRowAmount === null || parsedRowAmount <= BigInt(0)) {
+            localErrors[`splits.${index}.amount`] =
+              "Enter a valid positive amount.";
+            allSplitAmountsValid = false;
+          } else {
+            splitsMinorSum += parsedRowAmount;
+          }
+
+          prepared.push({
+            category_id: row.categoryId,
+            amount: trimmedRowAmount,
+            memo: row.memo.trim() || null,
+          });
+        });
+
+        if (
+          allSplitAmountsValid &&
+          totalMinor !== null &&
+          totalMinor > BigInt(0) &&
+          splitsMinorSum !== totalMinor
+        ) {
+          localErrors.splits =
+            "Split amounts must sum exactly to the transaction amount.";
+        }
+        splitInputs = prepared;
       }
     } else if (!categoryId) {
       localErrors.category_id = "Please select a category.";
@@ -298,7 +492,8 @@ function TransactionsWorkspace({
       account_id: resolvedAccountId,
       destination_account_id:
         txType === "transfer" ? destinationAccountId : null,
-      category_id: txType === "transfer" ? null : categoryId,
+      category_id: txType === "transfer" || isSplitMode ? null : categoryId,
+      splits: txType === "transfer" || !isSplitMode ? null : splitInputs,
     };
 
     try {
@@ -369,8 +564,8 @@ function TransactionsWorkspace({
           Transactions
         </h1>
         <p className="mt-1 text-sm text-neutral-600 dark:text-neutral-400">
-          Record income, expenses, and transfers. Edits and deletions preserve
-          ledger auditability via automatic reversals.
+          Record income, expenses, splits, and transfers. Edits and deletions
+          preserve ledger auditability via automatic reversals.
         </p>
       </div>
 
@@ -444,6 +639,18 @@ function TransactionsWorkspace({
                     setTxType(nextType);
                     setCategoryId("");
                     setDestinationAccountId("");
+                    setFieldErrors({});
+                    if (nextType === "transfer") {
+                      setIsSplitMode(false);
+                      setSplitRows([]);
+                    } else if (isSplitMode) {
+                      setSplitRows((prev: SplitDraftRow[]): SplitDraftRow[] =>
+                        prev.map((row: SplitDraftRow): SplitDraftRow => ({
+                          ...row,
+                          categoryId: "",
+                        })),
+                      );
+                    }
                   }}
                   className="mt-1.5 block w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-900 focus:border-neutral-900 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-100"
                 >
@@ -483,7 +690,7 @@ function TransactionsWorkspace({
                   htmlFor="tx-amount"
                   className="block text-xs font-medium text-neutral-700 dark:text-neutral-300"
                 >
-                  Amount ({baseCurrency})
+                  Total amount ({baseCurrency})
                 </label>
                 <input
                   id="tx-amount"
@@ -574,7 +781,7 @@ function TransactionsWorkspace({
                     </p>
                   )}
                 </div>
-              ) : (
+              ) : !isSplitMode ? (
                 <div>
                   <label
                     htmlFor="tx-category"
@@ -618,6 +825,12 @@ function TransactionsWorkspace({
                     </p>
                   )}
                 </div>
+              ) : (
+                <div className="flex items-end">
+                  <div className="w-full rounded-md border border-neutral-200 bg-neutral-50 px-3 py-2 text-xs text-neutral-600 dark:border-neutral-800 dark:bg-neutral-950/60 dark:text-neutral-400">
+                    Categories are assigned per split below.
+                  </div>
+                </div>
               )}
 
               <div>
@@ -645,6 +858,204 @@ function TransactionsWorkspace({
                   </p>
                 )}
               </div>
+
+              {txType !== "transfer" && (
+                <div className="sm:col-span-2 lg:col-span-3">
+                  <label className="inline-flex items-center gap-2 text-xs font-medium text-neutral-700 dark:text-neutral-300">
+                    <input
+                      type="checkbox"
+                      checked={isSplitMode}
+                      onChange={(
+                        event: ChangeEvent<HTMLInputElement>,
+                      ): void => {
+                        handleToggleSplitMode(event.target.checked);
+                      }}
+                      className="h-4 w-4 rounded border-neutral-300 dark:border-neutral-700"
+                    />
+                    Split across multiple categories
+                  </label>
+                </div>
+              )}
+
+              {txType !== "transfer" && isSplitMode && (
+                <div className="space-y-3 rounded-md border border-neutral-200 bg-neutral-50/70 p-4 sm:col-span-2 lg:col-span-3 dark:border-neutral-800 dark:bg-neutral-950/50">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-neutral-800 dark:text-neutral-200">
+                      Split allocations ({splitRows.length})
+                    </span>
+
+                    <div className="flex flex-wrap items-center gap-3 font-mono text-xs">
+                      <span className="text-neutral-600 dark:text-neutral-400">
+                        Allocated:{" "}
+                        {formatMoneyDisplay(
+                          formatMinorUnits(
+                            splitAllocationSummary.allocatedMinor,
+                            baseCurrency,
+                          ),
+                          baseCurrency,
+                        )}
+                      </span>
+                      {splitAllocationSummary.remainingMinor !== null && (
+                        <span
+                          className={
+                            splitAllocationSummary.remainingMinor === BigInt(0)
+                              ? "font-semibold text-emerald-700 dark:text-emerald-400"
+                              : "font-semibold text-amber-700 dark:text-amber-400"
+                          }
+                        >
+                          {splitAllocationSummary.remainingMinor === BigInt(0)
+                            ? "Balanced"
+                            : `Remaining: ${formatMoneyDisplay(
+                                formatMinorUnits(
+                                  splitAllocationSummary.remainingMinor,
+                                  baseCurrency,
+                                ),
+                                baseCurrency,
+                              )}`}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {fieldErrors.splits !== undefined && (
+                    <p className="text-xs text-red-700 dark:text-red-400">
+                      {fieldErrors.splits}
+                    </p>
+                  )}
+
+                  <div className="space-y-2.5">
+                    {splitRows.map(
+                      (row: SplitDraftRow, index: number): ReactElement => {
+                        const categoryError: string | undefined =
+                          fieldErrors[`splits.${index}.category_id`];
+                        const amountError: string | undefined =
+                          fieldErrors[`splits.${index}.amount`];
+
+                        return (
+                          <div
+                            key={row.key}
+                            className="grid gap-2.5 sm:grid-cols-12 sm:items-start"
+                          >
+                            <div className="sm:col-span-5">
+                              <select
+                                aria-label={`Split ${index + 1} category`}
+                                value={row.categoryId}
+                                onChange={(
+                                  event: ChangeEvent<HTMLSelectElement>,
+                                ): void => {
+                                  handleUpdateSplitRow(row.key, {
+                                    categoryId: event.target.value,
+                                  });
+                                }}
+                                className="block w-full rounded-md border border-neutral-300 bg-white px-2.5 py-1.5 text-xs text-neutral-900 focus:border-neutral-900 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-100"
+                              >
+                                <option value="">Select category...</option>
+                                {formCategoryGroups.map(
+                                  (
+                                    group: GroupedCategoryOptions,
+                                  ): ReactElement => (
+                                    <optgroup
+                                      key={group.parent.id}
+                                      label={group.parent.name}
+                                    >
+                                      <option value={group.parent.id}>
+                                        {group.parent.name}
+                                      </option>
+                                      {group.children.map(
+                                        (
+                                          child: CategoryResponse,
+                                        ): ReactElement => (
+                                          <option
+                                            key={child.id}
+                                            value={child.id}
+                                          >
+                                            {group.parent.name} / {child.name}
+                                          </option>
+                                        ),
+                                      )}
+                                    </optgroup>
+                                  ),
+                                )}
+                              </select>
+                              {categoryError !== undefined && (
+                                <p className="mt-1 text-[11px] text-red-700 dark:text-red-400">
+                                  {categoryError}
+                                </p>
+                              )}
+                            </div>
+
+                            <div className="sm:col-span-3">
+                              <input
+                                aria-label={`Split ${index + 1} amount`}
+                                type="text"
+                                inputMode="decimal"
+                                placeholder={getAmountPlaceholder(baseCurrency)}
+                                value={row.amount}
+                                onChange={(
+                                  event: ChangeEvent<HTMLInputElement>,
+                                ): void => {
+                                  handleUpdateSplitRow(row.key, {
+                                    amount: event.target.value,
+                                  });
+                                }}
+                                className="block w-full rounded-md border border-neutral-300 bg-white px-2.5 py-1.5 font-mono text-xs text-neutral-900 focus:border-neutral-900 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-100"
+                              />
+                              {amountError !== undefined && (
+                                <p className="mt-1 text-[11px] text-red-700 dark:text-red-400">
+                                  {amountError}
+                                </p>
+                              )}
+                            </div>
+
+                            <div className="sm:col-span-3">
+                              <input
+                                aria-label={`Split ${index + 1} memo`}
+                                type="text"
+                                maxLength={200}
+                                placeholder="Memo (optional)"
+                                value={row.memo}
+                                onChange={(
+                                  event: ChangeEvent<HTMLInputElement>,
+                                ): void => {
+                                  handleUpdateSplitRow(row.key, {
+                                    memo: event.target.value,
+                                  });
+                                }}
+                                className="block w-full rounded-md border border-neutral-300 bg-white px-2.5 py-1.5 text-xs text-neutral-900 focus:border-neutral-900 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-100"
+                              />
+                            </div>
+
+                            <div className="flex justify-end sm:col-span-1">
+                              <button
+                                type="button"
+                                disabled={splitRows.length <= 2}
+                                onClick={(): void => {
+                                  handleRemoveSplitRow(row.key);
+                                }}
+                                aria-label={`Remove split ${index + 1}`}
+                                className="rounded border border-neutral-300 px-2 py-1.5 text-xs text-neutral-600 hover:bg-neutral-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-neutral-700 dark:text-neutral-400 dark:hover:bg-neutral-800"
+                              >
+                                ×
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      },
+                    )}
+                  </div>
+
+                  <div>
+                    <button
+                      type="button"
+                      disabled={splitRows.length >= MAX_SPLIT_ROWS}
+                      onClick={handleAddSplitRow}
+                      className="rounded-md border border-neutral-300 bg-white px-3 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800"
+                    >
+                      + Add split
+                    </button>
+                  </div>
+                </div>
+              )}
 
               <div className="sm:col-span-2 lg:col-span-3">
                 <label
@@ -839,10 +1250,10 @@ function TransactionsWorkspace({
 
                     return (
                       <tr key={tx.id}>
-                        <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-neutral-600 dark:text-neutral-400">
+                        <td className="whitespace-nowrap px-4 py-3 align-top font-mono text-xs text-neutral-600 dark:text-neutral-400">
                           {tx.transaction_date}
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="px-4 py-3 align-top">
                           <div className="font-medium text-neutral-900 dark:text-neutral-100">
                             {tx.description}
                           </div>
@@ -851,15 +1262,48 @@ function TransactionsWorkspace({
                               {tx.notes}
                             </div>
                           )}
+                          {tx.is_split && tx.splits.length > 0 && (
+                            <ul className="mt-1.5 space-y-0.5 text-xs text-neutral-600 dark:text-neutral-400">
+                              {tx.splits.map(
+                                (
+                                  split: TransactionSplitResponse,
+                                ): ReactElement => (
+                                  <li
+                                    key={split.id}
+                                    className="flex flex-wrap items-baseline gap-x-2"
+                                  >
+                                    <span className="font-medium text-neutral-700 dark:text-neutral-300">
+                                      • {split.category_name}
+                                    </span>
+                                    {split.memo !== null && (
+                                      <span className="text-neutral-500 dark:text-neutral-400">
+                                        ({split.memo})
+                                      </span>
+                                    )}
+                                    <span className="font-mono text-[11px] text-neutral-500 dark:text-neutral-400">
+                                      {formatMoneyDisplay(
+                                        split.amount,
+                                        tx.currency,
+                                      )}
+                                    </span>
+                                  </li>
+                                ),
+                              )}
+                            </ul>
+                          )}
                         </td>
-                        <td className="whitespace-nowrap px-4 py-3 text-xs text-neutral-700 dark:text-neutral-300">
+                        <td className="whitespace-nowrap px-4 py-3 align-top text-xs text-neutral-700 dark:text-neutral-300">
                           {tx.transaction_type === "transfer" &&
                           tx.destination_account_name !== null
                             ? `${tx.account_name} → ${tx.destination_account_name}`
                             : tx.account_name}
                         </td>
-                        <td className="whitespace-nowrap px-4 py-3 text-xs">
-                          {tx.category_name !== null ? (
+                        <td className="whitespace-nowrap px-4 py-3 align-top text-xs">
+                          {tx.is_split ? (
+                            <span className="rounded bg-indigo-50 px-2 py-0.5 font-medium text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+                              Split ({tx.splits.length})
+                            </span>
+                          ) : tx.category_name !== null ? (
                             <span className="rounded bg-neutral-100 px-2 py-0.5 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
                               {tx.category_name}
                             </span>
@@ -870,12 +1314,12 @@ function TransactionsWorkspace({
                           )}
                         </td>
                         <td
-                          className={`whitespace-nowrap px-4 py-3 text-right font-mono text-xs font-semibold ${amountColor}`}
+                          className={`whitespace-nowrap px-4 py-3 align-top text-right font-mono text-xs font-semibold ${amountColor}`}
                         >
                           {amountPrefix}
                           {formatMoneyDisplay(tx.amount, tx.currency)}
                         </td>
-                        <td className="whitespace-nowrap px-4 py-3 text-right">
+                        <td className="whitespace-nowrap px-4 py-3 align-top text-right">
                           <div className="inline-flex items-center gap-1.5">
                             <button
                               type="button"

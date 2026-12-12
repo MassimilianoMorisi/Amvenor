@@ -236,9 +236,10 @@ function ExportWorkspace({ user }: ExportWorkspaceProps): ReactElement {
           </h2>
           <p className="mt-1 text-xs text-neutral-600 dark:text-neutral-400">
             Export active income, expense, and transfer transactions as RFC 4180
-            CSV ready for spreadsheets. Reversed entries and opening balances
-            are excluded, and text fields are protected against spreadsheet
-            formula injection.
+            CSV ready for spreadsheets. Split transactions emit one row per
+            split allocation so category totals stay exact. Reversed entries and
+            opening balances are excluded, and text fields are protected against
+            spreadsheet formula injection.
           </p>
         </div>
 
