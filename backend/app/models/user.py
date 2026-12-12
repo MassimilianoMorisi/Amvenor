@@ -11,6 +11,7 @@ from app.db.base import Base
 
 if TYPE_CHECKING:
     from app.models.account import Account
+    from app.models.budget import Budget
     from app.models.category import Category
     from app.models.ledger import JournalEntry
     from app.models.session import UserSession
@@ -73,6 +74,11 @@ class User(Base):
         passive_deletes=True,
     )
     journal_entries: Mapped[list[JournalEntry]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    budgets: Mapped[list[Budget]] = relationship(
         back_populates="user",
         cascade="all, delete-orphan",
         passive_deletes=True,
