@@ -1,5 +1,6 @@
 from app.db.base import Base
 from app.models.account import Account, AccountType
+from app.models.budget import Budget
 from app.models.category import Category, CategoryKind
 from app.models.ledger import JournalEntry, JournalEntryType, JournalLine
 from app.models.session import UserSession
@@ -9,6 +10,7 @@ __all__: list[str] = [
     "Account",
     "AccountType",
     "Base",
+    "Budget",
     "Category",
     "CategoryKind",
     "JournalEntry",

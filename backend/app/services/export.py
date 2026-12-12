@@ -11,12 +11,14 @@ from sqlalchemy.sql import Select
 
 from app.core.money import format_money
 from app.models.account import Account, AccountType
+from app.models.budget import Budget
 from app.models.category import Category
 from app.models.ledger import JournalEntry, JournalEntryType, JournalLine
 from app.models.user import User
 from app.schemas.account import AccountResponse
 from app.schemas.category import CategoryResponse
 from app.schemas.export import (
+    ExportBudget,
     ExportJournalEntry,
     ExportJournalLine,
     FullDataExportResponse,
@@ -162,6 +164,31 @@ def export_full_user_data(
         CategoryResponse.from_category(category) for category in category_models
     ]
 
+    budgets_stmt: Select[Budget] = (
+        select(Budget)
+        .options(joinedload(Budget.category))
+        .where(Budget.user_id == user.id)
+        .order_by(
+            Budget.month.asc(),
+            Budget.created_at.asc(),
+            Budget.id.asc(),
+        )
+    )
+    budget_models: list[Budget] = list(db.scalars(budgets_stmt).all())
+    budgets: list[ExportBudget] = [
+        ExportBudget(
+            id=budget.id,
+            category_id=budget.category_id,
+            category_name=budget.category.name,
+            month=budget.month,
+            currency=budget.currency,
+            amount=format_money(budget.amount, budget.currency),
+            created_at=budget.created_at,
+            updated_at=budget.updated_at,
+        )
+        for budget in budget_models
+    ]
+
     transactions: list[TransactionResponse] = list_transactions(
         db,
         user=user,
@@ -227,6 +254,7 @@ def export_full_user_data(
         user=UserResponse.from_user(user),
         accounts=accounts,
         categories=categories,
+        budgets=budgets,
         transactions=transactions,
         journal_entries=journal_entries,
     )

@@ -4,6 +4,7 @@ from datetime import date
 from pydantic import BaseModel
 
 from app.schemas.account import AccountResponse
+from app.schemas.budget import BudgetItemResponse
 from app.schemas.transaction import TransactionResponse
 
 
@@ -12,6 +13,15 @@ class CategorySpendingItem(BaseModel):
     category_name: str
     parent_category_name: str | None
     amount: str
+
+
+class DashboardBudgetSummary(BaseModel):
+    total_budgeted: str
+    total_spent: str
+    total_remaining: str
+    percent_used: str
+    over_budget_count: int
+    items: list[BudgetItemResponse]
 
 
 class DashboardSummaryResponse(BaseModel):
@@ -26,3 +36,4 @@ class DashboardSummaryResponse(BaseModel):
     accounts: list[AccountResponse]
     expense_by_category: list[CategorySpendingItem]
     recent_transactions: list[TransactionResponse]
+    budget_summary: DashboardBudgetSummary

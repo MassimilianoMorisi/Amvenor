@@ -227,3 +227,43 @@ def test_financial_models_follow_naming_conventions() -> None:
         "ix_journal_lines_category_id",
         "ix_journal_lines_account_id_currency",
     }.issubset(line_indexes)
+
+
+def test_budget_model_registers_expected_schema_and_constraints() -> None:
+    tables: Mapping[str, Table] = Base.metadata.tables
+
+    assert "budgets" in tables
+    budgets_table: Table = tables["budgets"]
+
+    assert set(budgets_table.columns.keys()) == {
+        "id",
+        "user_id",
+        "category_id",
+        "month",
+        "currency",
+        "amount",
+        "created_at",
+        "updated_at",
+    }
+
+    budget_constraints: set[str] = {
+        c.name for c in budgets_table.constraints if isinstance(c.name, str)
+    }
+    budget_indexes: set[str] = {
+        i.name for i in budgets_table.indexes if isinstance(i.name, str)
+    }
+
+    assert {
+        "pk_budgets",
+        "fk_budgets_user_id_users",
+        "fk_budgets_category_id_categories",
+        "uq_budgets_user_category_month",
+        "ck_budgets_month_iso_format",
+        "ck_budgets_currency_iso_format",
+        "ck_budgets_amount_positive",
+    }.issubset(budget_constraints)
+    assert {
+        "ix_budgets_user_id",
+        "ix_budgets_category_id",
+        "ix_budgets_user_id_month",
+    }.issubset(budget_indexes)
