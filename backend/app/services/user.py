@@ -7,13 +7,14 @@ from sqlalchemy.sql import Select
 
 from app.core.errors import AppError
 from app.models.account import Account
+from app.models.budget import Budget
 from app.models.ledger import JournalEntry
 from app.models.user import User
 from app.schemas.user import UpdateProfileRequest
 
 
 def has_financial_records(db: Session, user_id: uuid.UUID) -> bool:
-    """Return True once the user owns a money account or any journal entry."""
+    """Return True once the user owns a money account, journal entry, or budget."""
     account_stmt: Select[uuid.UUID] = (
         select(Account.id)
         .where(Account.user_id == user_id, Account.is_system.is_(False))
@@ -25,7 +26,13 @@ def has_financial_records(db: Session, user_id: uuid.UUID) -> bool:
     entry_stmt: Select[uuid.UUID] = (
         select(JournalEntry.id).where(JournalEntry.user_id == user_id).limit(1)
     )
-    return db.scalar(entry_stmt) is not None
+    if db.scalar(entry_stmt) is not None:
+        return True
+
+    budget_stmt: Select[uuid.UUID] = (
+        select(Budget.id).where(Budget.user_id == user_id).limit(1)
+    )
+    return db.scalar(budget_stmt) is not None
 
 
 def update_user_profile(
