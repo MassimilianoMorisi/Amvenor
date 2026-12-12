@@ -18,6 +18,7 @@ from app.schemas.transaction import (
     CreateTransactionRequest,
     TransactionPayload,
     TransactionResponse,
+    TransactionSplitResponse,
     TransactionType,
     UpdateTransactionRequest,
 )
@@ -104,8 +105,8 @@ def _load_hydrated_entry(
     stmt: Select[JournalEntry] = (
         select(JournalEntry)
         .options(
-            joinedload(JournalEntry.category),
             joinedload(JournalEntry.lines).joinedload(JournalLine.account),
+            joinedload(JournalEntry.lines).joinedload(JournalLine.category),
         )
         .where(
             JournalEntry.id == entry_id,
@@ -155,29 +156,69 @@ def _get_active_manual_entry(
 
 def _to_transaction_response(entry: JournalEntry) -> TransactionResponse:
     tx_type: TransactionType = TransactionType(entry.entry_type)
+    ordered_lines: list[JournalLine] = sorted(
+        entry.lines,
+        key=lambda line: (line.line_order, str(line.id)),
+    )
     money_lines: list[JournalLine] = [
-        line for line in entry.lines if not line.account.is_system
+        line for line in ordered_lines if not line.account.is_system
+    ]
+    system_lines: list[JournalLine] = [
+        line for line in ordered_lines if line.account.is_system
     ]
 
     primary_account: Account
     destination_account: Account | None = None
     amount: Decimal
     currency: str
+    splits: list[TransactionSplitResponse] = []
+    category_id: uuid.UUID | None = None
+    category_name: str | None = None
 
     if tx_type is TransactionType.INCOME:
         if len(money_lines) != 1 or money_lines[0].amount <= Decimal("0"):
+            raise ValueError("Corrupted income journal entry.")
+        if not system_lines:
             raise ValueError("Corrupted income journal entry.")
         primary_line: JournalLine = money_lines[0]
         primary_account = primary_line.account
         amount = primary_line.amount
         currency = primary_line.currency
+
+        for sys_line in system_lines:
+            if sys_line.amount >= Decimal("0") or sys_line.category is None:
+                raise ValueError("Corrupted income journal line.")
+            splits.append(
+                TransactionSplitResponse(
+                    id=sys_line.id,
+                    category_id=sys_line.category.id,
+                    category_name=sys_line.category.name,
+                    amount=format_money(-sys_line.amount, sys_line.currency),
+                    memo=sys_line.memo,
+                ),
+            )
     elif tx_type is TransactionType.EXPENSE:
         if len(money_lines) != 1 or money_lines[0].amount >= Decimal("0"):
+            raise ValueError("Corrupted expense journal entry.")
+        if not system_lines:
             raise ValueError("Corrupted expense journal entry.")
         expense_line: JournalLine = money_lines[0]
         primary_account = expense_line.account
         amount = -expense_line.amount
         currency = expense_line.currency
+
+        for sys_line in system_lines:
+            if sys_line.amount <= Decimal("0") or sys_line.category is None:
+                raise ValueError("Corrupted expense journal line.")
+            splits.append(
+                TransactionSplitResponse(
+                    id=sys_line.id,
+                    category_id=sys_line.category.id,
+                    category_name=sys_line.category.name,
+                    amount=format_money(sys_line.amount, sys_line.currency),
+                    memo=sys_line.memo,
+                ),
+            )
     else:
         if len(money_lines) != 2:
             raise ValueError("Corrupted transfer journal entry.")
@@ -193,6 +234,11 @@ def _to_transaction_response(entry: JournalEntry) -> TransactionResponse:
         destination_account = dest_candidates[0].account
         amount = dest_candidates[0].amount
         currency = dest_candidates[0].currency
+
+    is_split: bool = len(splits) > 1
+    if len(splits) == 1:
+        category_id = splits[0].category_id
+        category_name = splits[0].category_name
 
     return TransactionResponse(
         id=entry.id,
@@ -210,8 +256,10 @@ def _to_transaction_response(entry: JournalEntry) -> TransactionResponse:
         destination_account_name=(
             destination_account.name if destination_account is not None else None
         ),
-        category_id=entry.category_id,
-        category_name=entry.category.name if entry.category is not None else None,
+        category_id=category_id,
+        category_name=category_name,
+        is_split=is_split,
+        splits=splits,
         supersedes_entry_id=entry.supersedes_entry_id,
         created_at=entry.created_at,
     )
@@ -254,66 +302,120 @@ def _stage_manual_transaction(
             ],
         ) from exc
 
-    postings: tuple[PostingSpec, PostingSpec]
+    postings: list[PostingSpec] = []
     entry_type: JournalEntryType
-    category_id: uuid.UUID | None = None
 
-    if payload.transaction_type is TransactionType.INCOME:
-        assert payload.category_id is not None
-        category: Category = _get_active_category(
-            db,
-            user_id=user.id,
-            category_id=payload.category_id,
-            expected_kind=CategoryKind.INCOME,
+    if payload.transaction_type in (TransactionType.INCOME, TransactionType.EXPENSE):
+        is_income: bool = payload.transaction_type is TransactionType.INCOME
+        expected_kind: CategoryKind = (
+            CategoryKind.INCOME if is_income else CategoryKind.EXPENSE
         )
-        income_account: Account = get_or_create_system_account(
+        system_account_type: AccountType = (
+            AccountType.INCOME if is_income else AccountType.EXPENSE
+        )
+        entry_type = JournalEntryType.INCOME if is_income else JournalEntryType.EXPENSE
+        system_account: Account = get_or_create_system_account(
             db,
             user_id=user.id,
-            account_type=AccountType.INCOME,
+            account_type=system_account_type,
             currency=currency,
         )
-        entry_type = JournalEntryType.INCOME
-        category_id = category.id
-        postings = (
+
+        money_amount: Decimal = amount if is_income else -amount
+        postings.append(
             PostingSpec(
                 account_id=primary_account.id,
                 currency=currency,
-                amount=amount,
-            ),
-            PostingSpec(
-                account_id=income_account.id,
-                currency=currency,
-                amount=-amount,
+                amount=money_amount,
+                line_order=0,
             ),
         )
-    elif payload.transaction_type is TransactionType.EXPENSE:
-        assert payload.category_id is not None
-        expense_cat: Category = _get_active_category(
-            db,
-            user_id=user.id,
-            category_id=payload.category_id,
-            expected_kind=CategoryKind.EXPENSE,
-        )
-        expense_account: Account = get_or_create_system_account(
-            db,
-            user_id=user.id,
-            account_type=AccountType.EXPENSE,
-            currency=currency,
-        )
-        entry_type = JournalEntryType.EXPENSE
-        category_id = expense_cat.id
-        postings = (
-            PostingSpec(
-                account_id=primary_account.id,
-                currency=currency,
-                amount=-amount,
-            ),
-            PostingSpec(
-                account_id=expense_account.id,
-                currency=currency,
-                amount=amount,
-            ),
-        )
+
+        if payload.splits is not None:
+            validated_categories: dict[uuid.UUID, Category] = {}
+            splits_total: Decimal = Decimal("0")
+
+            for idx, split in enumerate(payload.splits):
+                try:
+                    split_amount: Decimal = validate_money_precision(
+                        split.amount,
+                        currency,
+                    )
+                except ValueError as exc:
+                    raise AppError(
+                        status_code=HTTPStatus.UNPROCESSABLE_ENTITY,
+                        code="validation_error",
+                        message="Request validation failed.",
+                        details=[
+                            ValidationErrorItem(
+                                field=f"body.splits.{idx}.amount",
+                                message=str(exc),
+                                type="value_error",
+                            ),
+                        ],
+                    ) from exc
+
+                split_category: Category | None = validated_categories.get(
+                    split.category_id,
+                )
+                if split_category is None:
+                    split_category = _get_active_category(
+                        db,
+                        user_id=user.id,
+                        category_id=split.category_id,
+                        expected_kind=expected_kind,
+                    )
+                    validated_categories[split.category_id] = split_category
+
+                splits_total += split_amount
+                signed_split_amount: Decimal = (
+                    -split_amount if is_income else split_amount
+                )
+                postings.append(
+                    PostingSpec(
+                        account_id=system_account.id,
+                        currency=currency,
+                        amount=signed_split_amount,
+                        category_id=split_category.id,
+                        memo=split.memo,
+                        line_order=idx + 1,
+                    ),
+                )
+
+            if splits_total != amount:
+                raise AppError(
+                    status_code=HTTPStatus.UNPROCESSABLE_ENTITY,
+                    code="validation_error",
+                    message="Request validation failed.",
+                    details=[
+                        ValidationErrorItem(
+                            field="body.splits",
+                            message=(
+                                "Split amounts must sum exactly to the "
+                                "transaction amount."
+                            ),
+                            type="value_error",
+                        ),
+                    ],
+                )
+        else:
+            assert payload.category_id is not None
+            category: Category = _get_active_category(
+                db,
+                user_id=user.id,
+                category_id=payload.category_id,
+                expected_kind=expected_kind,
+            )
+            counter_amount: Decimal = -amount if is_income else amount
+            postings.append(
+                PostingSpec(
+                    account_id=system_account.id,
+                    currency=currency,
+                    amount=counter_amount,
+                    category_id=category.id,
+                    line_order=1,
+                ),
+            )
     else:
         assert payload.destination_account_id is not None
         destination_account: Account = _get_active_money_account(
@@ -328,18 +430,20 @@ def _stage_manual_transaction(
                 message="Cross-currency transfers are not supported in MVP.",
             )
         entry_type = JournalEntryType.TRANSFER
-        postings = (
+        postings = [
             PostingSpec(
                 account_id=primary_account.id,
                 currency=currency,
                 amount=-amount,
+                line_order=0,
             ),
             PostingSpec(
                 account_id=destination_account.id,
                 currency=currency,
                 amount=amount,
+                line_order=1,
             ),
-        )
+        ]
 
     return post_journal_entry(
         db,
@@ -348,7 +452,6 @@ def _stage_manual_transaction(
         transaction_date=payload.transaction_date,
         description=payload.description,
         notes=payload.notes,
-        category_id=category_id,
         postings=postings,
         supersedes_entry_id=supersedes_entry_id,
     )
@@ -397,7 +500,14 @@ def list_transactions(
             Category.user_id == user.id,
             or_(Category.id == category_id, Category.parent_id == category_id),
         )
-        id_stmt = id_stmt.where(JournalEntry.category_id.in_(matching_cat_ids_stmt))
+        id_stmt = id_stmt.where(
+            exists(
+                select(JournalLine.id).where(
+                    JournalLine.entry_id == JournalEntry.id,
+                    JournalLine.category_id.in_(matching_cat_ids_stmt),
+                ),
+            ),
+        )
 
     id_stmt = id_stmt.order_by(
         JournalEntry.transaction_date.desc(),
@@ -416,8 +526,8 @@ def list_transactions(
     hydrated_stmt: Select[JournalEntry] = (
         select(JournalEntry)
         .options(
-            joinedload(JournalEntry.category),
             joinedload(JournalEntry.lines).joinedload(JournalLine.account),
+            joinedload(JournalEntry.lines).joinedload(JournalLine.category),
         )
         .where(JournalEntry.id.in_(entry_ids))
     )
