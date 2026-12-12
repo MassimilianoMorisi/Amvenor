@@ -317,13 +317,14 @@ def test_json_export_contains_complete_data_without_secrets_and_isolates_users(
         assert STRONG_PASSWORD not in raw_text_a
 
         data_a: dict[str, Any] = json.loads(raw_text_a)
-        assert data_a["schema_version"] == "1.1"
+        assert data_a["schema_version"] == "1.2"
         assert data_a["user"]["email"] == "export-a@example.com"
         assert data_a["user"]["base_currency"] == "EUR"
         assert len(data_a["accounts"]) == 1
         assert data_a["accounts"][0]["is_archived"] is True
         assert data_a["accounts"][0]["balance"] == "470.00"
         assert len(data_a["categories"]) > 0
+        assert data_a["budgets"] == []
         assert len(data_a["transactions"]) == 1
         assert data_a["transactions"][0]["description"] == "Updated lunch"
         assert len(data_a["journal_entries"]) == 4
@@ -337,6 +338,7 @@ def test_json_export_contains_complete_data_without_secrets_and_isolates_users(
         )
         assert data_b["user"]["email"] == "export-b@example.com"
         assert data_b["accounts"] == []
+        assert data_b["budgets"] == []
         assert data_b["transactions"] == []
         assert data_b["journal_entries"] == []
 
@@ -440,7 +442,7 @@ def test_exports_handle_split_transactions_and_category_filtering(
         export_json: dict[str, Any] = json.loads(
             client.get("/api/v1/export/data.json").text,
         )
-        assert export_json["schema_version"] == "1.1"
+        assert export_json["schema_version"] == "1.2"
         assert export_json["transactions"][0]["is_split"] is True
         assert len(export_json["transactions"][0]["splits"]) == 2
         expense_entry: dict[str, Any] = next(

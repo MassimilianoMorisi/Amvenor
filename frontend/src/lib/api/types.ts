@@ -167,11 +167,75 @@ export interface TransactionListFilters {
   readonly offset?: number;
 }
 
+export type BudgetStatus = "on_track" | "warning" | "over_budget";
+
+export interface BudgetItemResponse {
+  readonly id: string;
+  readonly category_id: string;
+  readonly category_name: string;
+  readonly parent_category_id: string | null;
+  readonly parent_category_name: string | null;
+  readonly is_parent_category: boolean;
+  readonly category_is_archived: boolean;
+  readonly month: string;
+  readonly currency: string;
+  readonly limit_amount: string;
+  readonly spent_amount: string;
+  readonly remaining_amount: string;
+  readonly percent_used: string;
+  readonly status: BudgetStatus;
+  readonly created_at: string;
+  readonly updated_at: string;
+}
+
+export interface MonthlyBudgetsResponse {
+  readonly month: string;
+  readonly period_start: string;
+  readonly period_end: string;
+  readonly currency: string;
+  readonly total_budgeted: string;
+  readonly total_spent: string;
+  readonly total_remaining: string;
+  readonly percent_used: string;
+  readonly over_budget_count: number;
+  readonly budgets: readonly BudgetItemResponse[];
+}
+
+export interface CreateBudgetPayload {
+  readonly category_id: string;
+  readonly month: string;
+  readonly amount: string;
+}
+
+export interface UpdateBudgetPayload {
+  readonly amount: string;
+}
+
+export interface CopyPreviousBudgetsPayload {
+  readonly target_month: string;
+}
+
+export interface CopyPreviousBudgetsResponse {
+  readonly source_month: string;
+  readonly target_month: string;
+  readonly created_count: number;
+  readonly skipped_count: number;
+}
+
 export interface CategorySpendingItem {
   readonly category_id: string;
   readonly category_name: string;
   readonly parent_category_name: string | null;
   readonly amount: string;
+}
+
+export interface DashboardBudgetSummary {
+  readonly total_budgeted: string;
+  readonly total_spent: string;
+  readonly total_remaining: string;
+  readonly percent_used: string;
+  readonly over_budget_count: number;
+  readonly items: readonly BudgetItemResponse[];
 }
 
 export interface DashboardSummaryResponse {
@@ -186,6 +250,7 @@ export interface DashboardSummaryResponse {
   readonly accounts: readonly AccountResponse[];
   readonly expense_by_category: readonly CategorySpendingItem[];
   readonly recent_transactions: readonly TransactionResponse[];
+  readonly budget_summary: DashboardBudgetSummary;
 }
 
 export interface CsvExportFilters {

@@ -12,6 +12,17 @@ from app.schemas.transaction import TransactionResponse
 from app.schemas.user import UserResponse
 
 
+class ExportBudget(BaseModel):
+    id: uuid.UUID
+    category_id: uuid.UUID
+    category_name: str
+    month: str
+    currency: str
+    amount: str
+    created_at: datetime
+    updated_at: datetime
+
+
 class ExportJournalLine(BaseModel):
     id: uuid.UUID
     account_id: uuid.UUID
@@ -39,10 +50,11 @@ class ExportJournalEntry(BaseModel):
 
 
 class FullDataExportResponse(BaseModel):
-    schema_version: Literal["1.1"] = "1.1"
+    schema_version: Literal["1.2"] = "1.2"
     exported_at: datetime
     user: UserResponse
     accounts: list[AccountResponse]
     categories: list[CategoryResponse]
+    budgets: list[ExportBudget]
     transactions: list[TransactionResponse]
     journal_entries: list[ExportJournalEntry]

@@ -21,6 +21,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base
 
 if TYPE_CHECKING:
+    from app.models.budget import Budget
     from app.models.ledger import JournalLine
     from app.models.user import User
 
@@ -99,6 +100,10 @@ class Category(Base):
         passive_deletes="all",
     )
     journal_lines: Mapped[list[JournalLine]] = relationship(
+        back_populates="category",
+        passive_deletes="all",
+    )
+    budgets: Mapped[list[Budget]] = relationship(
         back_populates="category",
         passive_deletes="all",
     )
