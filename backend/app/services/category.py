@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.sql import Select
 
 from app.core.errors import AppError
+from app.models.budget import Budget
 from app.models.category import Category, CategoryKind
 from app.models.ledger import JournalLine
 from app.models.user import User
@@ -270,6 +271,19 @@ def delete_category(
             code="category_in_use",
             message=(
                 "Categories referenced by transactions cannot be deleted; "
+                "archive them instead."
+            ),
+        )
+
+    has_budgets_stmt: Select[uuid.UUID] = (
+        select(Budget.id).where(Budget.category_id == category.id).limit(1)
+    )
+    if db.scalar(has_budgets_stmt) is not None:
+        raise AppError(
+            status_code=HTTPStatus.CONFLICT,
+            code="category_in_use",
+            message=(
+                "Categories referenced by budgets cannot be deleted; "
                 "archive them instead."
             ),
         )

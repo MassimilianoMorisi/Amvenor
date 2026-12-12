@@ -1,64 +1,29 @@
-import re
 import uuid
-from datetime import date, timedelta
+from datetime import date
 from decimal import Decimal
 from http import HTTPStatus
-from typing import Final
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, aliased
 
-from app.core.errors import AppError, ValidationErrorItem
+from app.core.dates import parse_month_range
+from app.core.errors import AppError
 from app.core.money import format_money
 from app.models.account import Account, AccountType
 from app.models.category import Category
 from app.models.ledger import JournalEntry, JournalLine
 from app.models.user import User
 from app.schemas.account import AccountResponse
-from app.schemas.dashboard import CategorySpendingItem, DashboardSummaryResponse
+from app.schemas.budget import MonthlyBudgetsResponse
+from app.schemas.dashboard import (
+    CategorySpendingItem,
+    DashboardBudgetSummary,
+    DashboardSummaryResponse,
+)
 from app.schemas.transaction import TransactionResponse
 from app.services.account import list_accounts
+from app.services.budget import list_monthly_budgets
 from app.services.transaction import list_transactions
-
-MONTH_PATTERN: Final[re.Pattern[str]] = re.compile(r"^[1-9]\d{3}-(0[1-9]|1[0-2])$")
-
-
-def parse_month_range(month: str | None) -> tuple[str, date, date, date]:
-    """Return (YYYY-MM, period_start, period_end, next_month_start)."""
-    year: int
-    month_num: int
-    if month is None:
-        today: date = date.today()
-        year = today.year
-        month_num = today.month
-    else:
-        stripped: str = month.strip()
-        if not MONTH_PATTERN.match(stripped):
-            raise AppError(
-                status_code=HTTPStatus.UNPROCESSABLE_ENTITY,
-                code="validation_error",
-                message="Request validation failed.",
-                details=[
-                    ValidationErrorItem(
-                        field="query.month",
-                        message="Month must be in YYYY-MM format.",
-                        type="value_error",
-                    ),
-                ],
-            )
-        year_part: str
-        month_part: str
-        year_part, month_part = stripped.split("-", maxsplit=1)
-        year = int(year_part)
-        month_num = int(month_part)
-
-    normalized_month: str = f"{year:04d}-{month_num:02d}"
-    period_start: date = date(year, month_num, 1)
-    next_month_start: date = (
-        date(year + 1, 1, 1) if month_num == 12 else date(year, month_num + 1, 1)
-    )
-    period_end: date = next_month_start - timedelta(days=1)
-    return normalized_month, period_start, period_end, next_month_start
 
 
 def get_dashboard_summary(
@@ -181,6 +146,20 @@ def get_dashboard_summary(
         offset=0,
     )
 
+    monthly_budgets: MonthlyBudgetsResponse = list_monthly_budgets(
+        db,
+        user=user,
+        month=normalized_month,
+    )
+    budget_summary: DashboardBudgetSummary = DashboardBudgetSummary(
+        total_budgeted=monthly_budgets.total_budgeted,
+        total_spent=monthly_budgets.total_spent,
+        total_remaining=monthly_budgets.total_remaining,
+        percent_used=monthly_budgets.percent_used,
+        over_budget_count=monthly_budgets.over_budget_count,
+        items=monthly_budgets.budgets,
+    )
+
     return DashboardSummaryResponse(
         month=normalized_month,
         period_start=period_start,
@@ -193,4 +172,5 @@ def get_dashboard_summary(
         accounts=account_responses,
         expense_by_category=expense_by_category,
         recent_transactions=recent_transactions,
+        budget_summary=budget_summary,
     )
