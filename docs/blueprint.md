@@ -84,3 +84,4 @@ Key architectural decisions are tracked individually in [`docs/adr/`](./adr/):
 - [ADR-0004: Database-Backed Sessions, Argon2id Passwords & CSRF Protection](./adr/0004-session-auth-and-csrf.md)
 - [ADR-0005: Minimal Double-Entry Ledger, Precision Rules & Immutability](./adr/0005-minimal-double-entry-ledger.md)
 - [ADR-0006: Split Transactions & Line-Level Categorization](./adr/0006-split-transactions-line-categorization.md)
+- [ADR-0007: Recurring Transactions & Idempotent PostgreSQL-Backed Execution](./adr/0007-recurring-transactions-execution-model.md)
