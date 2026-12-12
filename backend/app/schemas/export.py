@@ -18,8 +18,12 @@ class ExportJournalLine(BaseModel):
     account_name: str
     account_type: AccountType
     is_system_account: bool
+    category_id: uuid.UUID | None
+    category_name: str | None
     currency: str
     amount: str
+    memo: str | None
+    line_order: int
 
 
 class ExportJournalEntry(BaseModel):
@@ -28,8 +32,6 @@ class ExportJournalEntry(BaseModel):
     transaction_date: date
     description: str
     notes: str | None
-    category_id: uuid.UUID | None
-    category_name: str | None
     reverses_entry_id: uuid.UUID | None
     supersedes_entry_id: uuid.UUID | None
     created_at: datetime
@@ -37,7 +39,7 @@ class ExportJournalEntry(BaseModel):
 
 
 class FullDataExportResponse(BaseModel):
-    schema_version: Literal["1.0"] = "1.0"
+    schema_version: Literal["1.1"] = "1.1"
     exported_at: datetime
     user: UserResponse
     accounts: list[AccountResponse]

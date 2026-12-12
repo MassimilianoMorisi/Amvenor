@@ -5,7 +5,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Final
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy.sql import Select
 
@@ -39,6 +39,8 @@ CSV_HEADERS: Final[tuple[str, ...]] = (
     "account_name",
     "destination_account_name",
     "category_name",
+    "is_split",
+    "split_memo",
     "notes",
     "created_at",
 )
@@ -77,26 +79,61 @@ def export_transactions_csv(
         offset=0,
     )
 
+    matching_category_ids: set[uuid.UUID] | None = None
+    if category_id is not None:
+        cat_stmt: Select[uuid.UUID] = select(Category.id).where(
+            Category.user_id == user.id,
+            or_(Category.id == category_id, Category.parent_id == category_id),
+        )
+        matching_category_ids = set(db.scalars(cat_stmt).all())
+
     buffer: io.StringIO = io.StringIO()
     writer = csv.writer(buffer, lineterminator="\r\n")
     writer.writerow(CSV_HEADERS)
 
     for tx in transactions:
-        writer.writerow(
-            [
-                str(tx.id),
-                tx.transaction_date.isoformat(),
-                tx.transaction_type.value,
-                tx.amount,
-                tx.currency,
-                sanitize_csv_cell(tx.description),
-                sanitize_csv_cell(tx.account_name),
-                sanitize_csv_cell(tx.destination_account_name),
-                sanitize_csv_cell(tx.category_name),
-                sanitize_csv_cell(tx.notes),
-                tx.created_at.isoformat(),
-            ],
-        )
+        if tx.is_split:
+            for split in tx.splits:
+                if (
+                    matching_category_ids is not None
+                    and split.category_id not in matching_category_ids
+                ):
+                    continue
+                writer.writerow(
+                    [
+                        str(tx.id),
+                        tx.transaction_date.isoformat(),
+                        tx.transaction_type.value,
+                        split.amount,
+                        tx.currency,
+                        sanitize_csv_cell(tx.description),
+                        sanitize_csv_cell(tx.account_name),
+                        sanitize_csv_cell(tx.destination_account_name),
+                        sanitize_csv_cell(split.category_name),
+                        "true",
+                        sanitize_csv_cell(split.memo),
+                        sanitize_csv_cell(tx.notes),
+                        tx.created_at.isoformat(),
+                    ],
+                )
+        else:
+            writer.writerow(
+                [
+                    str(tx.id),
+                    tx.transaction_date.isoformat(),
+                    tx.transaction_type.value,
+                    tx.amount,
+                    tx.currency,
+                    sanitize_csv_cell(tx.description),
+                    sanitize_csv_cell(tx.account_name),
+                    sanitize_csv_cell(tx.destination_account_name),
+                    sanitize_csv_cell(tx.category_name),
+                    "false",
+                    "",
+                    sanitize_csv_cell(tx.notes),
+                    tx.created_at.isoformat(),
+                ],
+            )
 
     return buffer.getvalue()
 
@@ -135,8 +172,8 @@ def export_full_user_data(
     entries_stmt: Select[JournalEntry] = (
         select(JournalEntry)
         .options(
-            joinedload(JournalEntry.category),
             joinedload(JournalEntry.lines).joinedload(JournalLine.account),
+            joinedload(JournalEntry.lines).joinedload(JournalLine.category),
         )
         .where(JournalEntry.user_id == user.id)
         .order_by(
@@ -151,7 +188,7 @@ def export_full_user_data(
     for entry in entries:
         sorted_lines: list[JournalLine] = sorted(
             entry.lines,
-            key=lambda line: (line.account.is_system, str(line.id)),
+            key=lambda line: (line.line_order, str(line.id)),
         )
         export_lines: list[ExportJournalLine] = [
             ExportJournalLine(
@@ -160,8 +197,14 @@ def export_full_user_data(
                 account_name=line.account.name,
                 account_type=AccountType(line.account.account_type),
                 is_system_account=line.account.is_system,
+                category_id=line.category_id,
+                category_name=(
+                    line.category.name if line.category is not None else None
+                ),
                 currency=line.currency,
                 amount=format_money(line.amount, line.currency),
+                memo=line.memo,
+                line_order=line.line_order,
             )
             for line in sorted_lines
         ]
@@ -172,10 +215,6 @@ def export_full_user_data(
                 transaction_date=entry.transaction_date,
                 description=entry.description,
                 notes=entry.notes,
-                category_id=entry.category_id,
-                category_name=(
-                    entry.category.name if entry.category is not None else None
-                ),
                 reverses_entry_id=entry.reverses_entry_id,
                 supersedes_entry_id=entry.supersedes_entry_id,
                 created_at=entry.created_at,
