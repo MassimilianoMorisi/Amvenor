@@ -267,3 +267,94 @@ def test_budget_model_registers_expected_schema_and_constraints() -> None:
         "ix_budgets_category_id",
         "ix_budgets_user_id_month",
     }.issubset(budget_indexes)
+
+
+def test_recurring_models_register_expected_schema_and_constraints() -> None:
+    tables: Mapping[str, Table] = Base.metadata.tables
+
+    assert "recurring_rules" in tables
+    assert "recurring_occurrences" in tables
+
+    rules_table: Table = tables["recurring_rules"]
+    occurrences_table: Table = tables["recurring_occurrences"]
+
+    assert set(rules_table.columns.keys()) == {
+        "id",
+        "user_id",
+        "transaction_type",
+        "amount",
+        "currency",
+        "description",
+        "notes",
+        "account_id",
+        "destination_account_id",
+        "category_id",
+        "frequency",
+        "interval",
+        "start_date",
+        "end_date",
+        "next_run_date",
+        "is_active",
+        "created_at",
+        "updated_at",
+    }
+    assert set(occurrences_table.columns.keys()) == {
+        "id",
+        "rule_id",
+        "user_id",
+        "scheduled_date",
+        "status",
+        "journal_entry_id",
+        "created_at",
+    }
+
+    rule_constraints: set[str] = {
+        c.name for c in rules_table.constraints if isinstance(c.name, str)
+    }
+    rule_indexes: set[str] = {
+        i.name for i in rules_table.indexes if isinstance(i.name, str)
+    }
+    assert {
+        "pk_recurring_rules",
+        "fk_recurring_rules_user_id_users",
+        "fk_recurring_rules_account_id_accounts",
+        "fk_recurring_rules_destination_account_id_accounts",
+        "fk_recurring_rules_category_id_categories",
+        "ck_recurring_rules_transaction_type_valid",
+        "ck_recurring_rules_amount_positive",
+        "ck_recurring_rules_currency_iso_format",
+        "ck_recurring_rules_description_non_blank",
+        "ck_recurring_rules_fields_match_transaction_type",
+        "ck_recurring_rules_frequency_valid",
+        "ck_recurring_rules_interval_valid",
+        "ck_recurring_rules_end_date_after_start",
+        "ck_recurring_rules_next_run_after_start",
+    }.issubset(rule_constraints)
+    assert {
+        "ix_recurring_rules_user_id",
+        "ix_recurring_rules_account_id",
+        "ix_recurring_rules_destination_account_id",
+        "ix_recurring_rules_category_id",
+        "ix_recurring_rules_user_id_is_active_next_run",
+    }.issubset(rule_indexes)
+
+    occ_constraints: set[str] = {
+        c.name for c in occurrences_table.constraints if isinstance(c.name, str)
+    }
+    occ_indexes: set[str] = {
+        i.name for i in occurrences_table.indexes if isinstance(i.name, str)
+    }
+    assert {
+        "pk_recurring_occurrences",
+        "fk_recurring_occurrences_rule_id_recurring_rules",
+        "fk_recurring_occurrences_user_id_users",
+        "fk_recurring_occurrences_journal_entry_id_journal_entries",
+        "uq_recurring_occurrences_rule_scheduled_date",
+        "ck_recurring_occurrences_status_valid",
+        "ck_recurring_occurrences_entry_link_matches_status",
+    }.issubset(occ_constraints)
+    assert {
+        "ix_recurring_occurrences_rule_id",
+        "ix_recurring_occurrences_user_id",
+        "ix_recurring_occurrences_journal_entry_id",
+    }.issubset(occ_indexes)

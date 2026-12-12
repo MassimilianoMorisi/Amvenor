@@ -28,6 +28,7 @@ from app.db.base import Base
 if TYPE_CHECKING:
     from app.models.account import Account
     from app.models.category import Category
+    from app.models.recurring import RecurringOccurrence
     from app.models.user import User
 
 
@@ -132,6 +133,10 @@ class JournalEntry(Base):
     superseded_entry: Mapped[JournalEntry | None] = relationship(
         foreign_keys=[supersedes_entry_id],
         remote_side=[id],
+    )
+    recurring_occurrences: Mapped[list[RecurringOccurrence]] = relationship(
+        back_populates="journal_entry",
+        passive_deletes="all",
     )
 
 

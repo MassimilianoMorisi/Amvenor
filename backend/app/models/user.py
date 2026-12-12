@@ -14,6 +14,7 @@ if TYPE_CHECKING:
     from app.models.budget import Budget
     from app.models.category import Category
     from app.models.ledger import JournalEntry
+    from app.models.recurring import RecurringOccurrence, RecurringRule
     from app.models.session import UserSession
 
 
@@ -79,6 +80,16 @@ class User(Base):
         passive_deletes=True,
     )
     budgets: Mapped[list[Budget]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    recurring_rules: Mapped[list[RecurringRule]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    recurring_occurrences: Mapped[list[RecurringOccurrence]] = relationship(
         back_populates="user",
         cascade="all, delete-orphan",
         passive_deletes=True,
