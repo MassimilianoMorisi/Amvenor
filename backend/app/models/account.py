@@ -22,6 +22,7 @@ from app.db.base import Base
 
 if TYPE_CHECKING:
     from app.models.ledger import JournalLine
+    from app.models.recurring import RecurringRule
     from app.models.user import User
 
 
@@ -117,5 +118,15 @@ class Account(Base):
     user: Mapped[User] = relationship(back_populates="accounts")
     journal_lines: Mapped[list[JournalLine]] = relationship(
         back_populates="account",
+        passive_deletes="all",
+    )
+    recurring_rules: Mapped[list[RecurringRule]] = relationship(
+        foreign_keys="RecurringRule.account_id",
+        back_populates="account",
+        passive_deletes="all",
+    )
+    destination_recurring_rules: Mapped[list[RecurringRule]] = relationship(
+        foreign_keys="RecurringRule.destination_account_id",
+        back_populates="destination_account",
         passive_deletes="all",
     )
