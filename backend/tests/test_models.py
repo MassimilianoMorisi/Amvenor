@@ -358,3 +358,77 @@ def test_recurring_models_register_expected_schema_and_constraints() -> None:
         "ix_recurring_occurrences_user_id",
         "ix_recurring_occurrences_journal_entry_id",
     }.issubset(occ_indexes)
+
+
+def test_savings_goal_models_register_expected_schema_and_constraints() -> None:
+    tables: Mapping[str, Table] = Base.metadata.tables
+
+    assert "savings_goals" in tables
+    assert "savings_goal_contributions" in tables
+
+    goals_table: Table = tables["savings_goals"]
+    contributions_table: Table = tables["savings_goal_contributions"]
+
+    assert set(goals_table.columns.keys()) == {
+        "id",
+        "user_id",
+        "linked_account_id",
+        "name",
+        "target_amount",
+        "currency",
+        "target_date",
+        "notes",
+        "is_archived",
+        "created_at",
+        "updated_at",
+    }
+    assert set(contributions_table.columns.keys()) == {
+        "id",
+        "goal_id",
+        "user_id",
+        "contribution_date",
+        "amount",
+        "currency",
+        "note",
+        "created_at",
+    }
+
+    goal_constraints: set[str] = {
+        c.name for c in goals_table.constraints if isinstance(c.name, str)
+    }
+    goal_indexes: set[str] = {
+        i.name for i in goals_table.indexes if isinstance(i.name, str)
+    }
+    assert {
+        "pk_savings_goals",
+        "fk_savings_goals_user_id_users",
+        "fk_savings_goals_linked_account_id_accounts",
+        "ck_savings_goals_name_non_blank",
+        "ck_savings_goals_target_amount_positive",
+        "ck_savings_goals_currency_iso_format",
+    }.issubset(goal_constraints)
+    assert {
+        "ix_savings_goals_user_id",
+        "ix_savings_goals_linked_account_id",
+        "ix_savings_goals_user_id_is_archived",
+    }.issubset(goal_indexes)
+
+    contrib_constraints: set[str] = {
+        c.name for c in contributions_table.constraints if isinstance(c.name, str)
+    }
+    contrib_indexes: set[str] = {
+        i.name for i in contributions_table.indexes if isinstance(i.name, str)
+    }
+    assert {
+        "pk_savings_goal_contributions",
+        "fk_savings_goal_contributions_goal_id_savings_goals",
+        "fk_savings_goal_contributions_user_id_users",
+        "ck_savings_goal_contributions_amount_nonzero",
+        "ck_savings_goal_contributions_currency_iso_format",
+        "ck_savings_goal_contributions_note_non_blank",
+    }.issubset(contrib_constraints)
+    assert {
+        "ix_savings_goal_contributions_goal_id",
+        "ix_savings_goal_contributions_user_id",
+        "ix_savings_goal_contributions_goal_id_date",
+    }.issubset(contrib_indexes)
