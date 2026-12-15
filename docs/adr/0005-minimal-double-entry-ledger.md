@@ -43,7 +43,7 @@ For MVP, zero-sum balance validation is enforced atomically in a single centrali
 
 ## Rationale
 
-Modeling hidden system accounts inside `accounts` yields genuine double-entry accounting without exposing accounting jargon in the UI or introducing nullable counter-account columns. Keying system accounts by `(user_id, account_type, currency)` and storing `NUMERIC(19, 4)` keeps the schema ready for Phase 10 multi-currency support without a breaking migration. Reversal-based edits and deletions preserve full auditability and let SQL `SUM()` queries compute exact balances and monthly summaries without special-case arithmetic, while separating GDPR hard-delete avoids conflict between ledger immutability and data erasure rights.
+Modeling hidden system accounts inside `accounts` yields genuine double-entry accounting without exposing accounting jargon in the UI or introducing nullable counter-account columns. Keying system accounts by `(user_id, account_type, currency)` and storing `NUMERIC(19, 4)` keeps the schema ready for Phase 11 multi-currency support without a breaking migration. Reversal-based edits and deletions preserve full auditability and let SQL `SUM()` queries compute exact balances and monthly summaries without special-case arithmetic, while separating GDPR hard-delete avoids conflict between ledger immutability and data erasure rights.
 
 ## Deferred
 
