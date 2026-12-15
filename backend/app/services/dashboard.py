@@ -18,11 +18,14 @@ from app.schemas.budget import MonthlyBudgetsResponse
 from app.schemas.dashboard import (
     CategorySpendingItem,
     DashboardBudgetSummary,
+    DashboardGoalsSummary,
     DashboardSummaryResponse,
 )
+from app.schemas.goal import SavingsGoalListResponse
 from app.schemas.transaction import TransactionResponse
 from app.services.account import list_accounts
 from app.services.budget import list_monthly_budgets
+from app.services.goal import list_goals
 from app.services.recurring import count_due_recurring_rules
 from app.services.transaction import list_transactions
 
@@ -161,6 +164,21 @@ def get_dashboard_summary(
         items=monthly_budgets.budgets,
     )
 
+    active_goals: SavingsGoalListResponse = list_goals(
+        db,
+        user=user,
+        include_archived=False,
+    )
+    goals_summary: DashboardGoalsSummary = DashboardGoalsSummary(
+        total_target=active_goals.total_target,
+        total_saved=active_goals.total_saved,
+        total_remaining=active_goals.total_remaining,
+        percent_complete=active_goals.percent_complete,
+        active_count=active_goals.active_count,
+        completed_count=active_goals.completed_count,
+        items=active_goals.goals,
+    )
+
     due_recurring_count: int = count_due_recurring_rules(db, user_id=user.id)
 
     return DashboardSummaryResponse(
@@ -176,5 +194,6 @@ def get_dashboard_summary(
         expense_by_category=expense_by_category,
         recent_transactions=recent_transactions,
         budget_summary=budget_summary,
+        goals_summary=goals_summary,
         due_recurring_count=due_recurring_count,
     )

@@ -7,6 +7,7 @@ from app.api.v1 import (
     categories,
     dashboard,
     export,
+    goals,
     health,
     recurring,
     transactions,
@@ -22,5 +23,6 @@ api_v1_router.include_router(categories.router, tags=["categories"])
 api_v1_router.include_router(transactions.router, tags=["transactions"])
 api_v1_router.include_router(budgets.router, tags=["budgets"])
 api_v1_router.include_router(recurring.router, tags=["recurring"])
+api_v1_router.include_router(goals.router, tags=["goals"])
 api_v1_router.include_router(dashboard.router, tags=["dashboard"])
 api_v1_router.include_router(export.router, tags=["export"])
