@@ -251,6 +251,7 @@ export interface DashboardSummaryResponse {
   readonly expense_by_category: readonly CategorySpendingItem[];
   readonly recent_transactions: readonly TransactionResponse[];
   readonly budget_summary: DashboardBudgetSummary;
+  readonly due_recurring_count: number;
 }
 
 export interface CsvExportFilters {
@@ -259,4 +260,95 @@ export interface CsvExportFilters {
   readonly account_id?: string;
   readonly category_id?: string;
   readonly transaction_type?: TransactionType;
+}
+
+export type RecurrenceFrequency = "daily" | "weekly" | "monthly" | "yearly";
+
+export type RecurringOccurrenceStatus = "posted" | "skipped";
+
+export interface RecurringRuleResponse {
+  readonly id: string;
+  readonly transaction_type: TransactionType;
+  readonly amount: string;
+  readonly currency: string;
+  readonly description: string;
+  readonly notes: string | null;
+  readonly account_id: string;
+  readonly account_name: string;
+  readonly destination_account_id: string | null;
+  readonly destination_account_name: string | null;
+  readonly category_id: string | null;
+  readonly category_name: string | null;
+  readonly frequency: RecurrenceFrequency;
+  readonly interval: number;
+  readonly start_date: string;
+  readonly end_date: string | null;
+  readonly next_run_date: string | null;
+  readonly is_active: boolean;
+  readonly is_due: boolean;
+  readonly occurrences_count: number;
+  readonly last_occurrence_date: string | null;
+  readonly last_occurrence_status: RecurringOccurrenceStatus | null;
+  readonly created_at: string;
+  readonly updated_at: string;
+}
+
+export interface RecurringRuleListResponse {
+  readonly as_of_date: string;
+  readonly due_count: number;
+  readonly rules: readonly RecurringRuleResponse[];
+}
+
+export interface CreateRecurringRulePayload {
+  readonly transaction_type: TransactionType;
+  readonly amount: string;
+  readonly description: string;
+  readonly notes?: string | null;
+  readonly account_id: string;
+  readonly destination_account_id?: string | null;
+  readonly category_id?: string | null;
+  readonly frequency: RecurrenceFrequency;
+  readonly interval?: number;
+  readonly start_date: string;
+  readonly end_date?: string | null;
+}
+
+export interface UpdateRecurringRulePayload {
+  readonly amount?: string;
+  readonly description?: string;
+  readonly notes?: string | null;
+  readonly account_id?: string;
+  readonly destination_account_id?: string | null;
+  readonly category_id?: string | null;
+  readonly frequency?: RecurrenceFrequency;
+  readonly interval?: number;
+  readonly end_date?: string | null;
+  readonly next_run_date?: string | null;
+  readonly is_active?: boolean;
+}
+
+export interface ProcessDuePayload {
+  readonly as_of_date?: string | null;
+}
+
+export interface PostNextOccurrenceResponse {
+  readonly rule: RecurringRuleResponse;
+  readonly transaction: TransactionResponse;
+}
+
+export interface RecurringProcessFailure {
+  readonly rule_id: string;
+  readonly description: string;
+  readonly scheduled_date: string;
+  readonly code: string;
+  readonly message: string;
+}
+
+export interface ProcessDueResponse {
+  readonly as_of_date: string;
+  readonly posted_count: number;
+  readonly skipped_existing_count: number;
+  readonly has_more: boolean;
+  readonly transactions: readonly TransactionResponse[];
+  readonly failed_rules: readonly RecurringProcessFailure[];
 }
