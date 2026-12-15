@@ -9,6 +9,7 @@ from app.core.errors import AppError
 from app.models.budget import Budget
 from app.models.category import Category, CategoryKind
 from app.models.ledger import JournalLine
+from app.models.recurring import RecurringRule
 from app.models.user import User
 from app.schemas.category import CreateCategoryRequest, UpdateCategoryRequest
 
@@ -284,6 +285,21 @@ def delete_category(
             code="category_in_use",
             message=(
                 "Categories referenced by budgets cannot be deleted; "
+                "archive them instead."
+            ),
+        )
+
+    has_recurring_stmt: Select[uuid.UUID] = (
+        select(RecurringRule.id)
+        .where(RecurringRule.category_id == category.id)
+        .limit(1)
+    )
+    if db.scalar(has_recurring_stmt) is not None:
+        raise AppError(
+            status_code=HTTPStatus.CONFLICT,
+            code="category_in_use",
+            message=(
+                "Categories referenced by recurring rules cannot be deleted; "
                 "archive them instead."
             ),
         )

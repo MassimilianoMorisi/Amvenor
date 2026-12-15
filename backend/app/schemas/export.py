@@ -6,9 +6,10 @@ from pydantic import BaseModel
 
 from app.models.account import AccountType
 from app.models.ledger import JournalEntryType
+from app.models.recurring import RecurrenceFrequency
 from app.schemas.account import AccountResponse
 from app.schemas.category import CategoryResponse
-from app.schemas.transaction import TransactionResponse
+from app.schemas.transaction import TransactionResponse, TransactionType
 from app.schemas.user import UserResponse
 
 
@@ -19,6 +20,29 @@ class ExportBudget(BaseModel):
     month: str
     currency: str
     amount: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class ExportRecurringRule(BaseModel):
+    id: uuid.UUID
+    transaction_type: TransactionType
+    amount: str
+    currency: str
+    description: str
+    notes: str | None
+    account_id: uuid.UUID
+    account_name: str
+    destination_account_id: uuid.UUID | None
+    destination_account_name: str | None
+    category_id: uuid.UUID | None
+    category_name: str | None
+    frequency: RecurrenceFrequency
+    interval: int
+    start_date: date
+    end_date: date | None
+    next_run_date: date | None
+    is_active: bool
     created_at: datetime
     updated_at: datetime
 
@@ -50,11 +74,12 @@ class ExportJournalEntry(BaseModel):
 
 
 class FullDataExportResponse(BaseModel):
-    schema_version: Literal["1.2"] = "1.2"
+    schema_version: Literal["1.3"] = "1.3"
     exported_at: datetime
     user: UserResponse
     accounts: list[AccountResponse]
     categories: list[CategoryResponse]
     budgets: list[ExportBudget]
+    recurring_rules: list[ExportRecurringRule]
     transactions: list[TransactionResponse]
     journal_entries: list[ExportJournalEntry]
