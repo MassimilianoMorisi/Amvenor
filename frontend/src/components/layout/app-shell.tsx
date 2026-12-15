@@ -28,6 +28,7 @@ function getNavItems(isAuthenticated: boolean): readonly NavItem[] {
     { label: "Budgets", href: "/budgets", available: isAuthenticated },
     { label: "Goals", href: "/goals", available: isAuthenticated },
     { label: "Categories", href: "/categories", available: isAuthenticated },
+    { label: "Import", href: "/import", available: isAuthenticated },
     { label: "Export", href: "/export", available: isAuthenticated },
     { label: "Profile", href: "/profile", available: isAuthenticated },
   ];

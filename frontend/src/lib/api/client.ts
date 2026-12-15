@@ -13,6 +13,7 @@ export interface ApiRequestOptions {
   readonly method?: HttpMethod;
   readonly headers?: HeadersInit;
   readonly json?: unknown;
+  readonly formData?: FormData;
   readonly signal?: AbortSignal;
 }
 
@@ -157,6 +158,11 @@ export async function apiRequest<TResponse>(
 ): Promise<TResponse> {
   const normalizedPath: string = assertSameOriginApiPath(path);
   const method: HttpMethod = options.method ?? "GET";
+
+  if (options.json !== undefined && options.formData !== undefined) {
+    throw new Error("Specify either json or formData in apiRequest, not both.");
+  }
+
   const headers: Headers = new Headers(options.headers);
   if (!headers.has("Accept")) {
     headers.set("Accept", "application/json");
@@ -169,8 +175,11 @@ export async function apiRequest<TResponse>(
     }
   }
 
-  let body: string | undefined;
-  if (options.json !== undefined) {
+  let body: BodyInit | undefined;
+  if (options.formData !== undefined) {
+    headers.delete("Content-Type");
+    body = options.formData;
+  } else if (options.json !== undefined) {
     if (!headers.has("Content-Type")) {
       headers.set("Content-Type", "application/json");
     }
@@ -234,7 +243,7 @@ export async function apiRequest<TResponse>(
 
 export function apiGet<TResponse>(
   path: string,
-  options: Omit<ApiRequestOptions, "method" | "json"> = {},
+  options: Omit<ApiRequestOptions, "method" | "json" | "formData"> = {},
 ): Promise<TResponse> {
   return apiRequest<TResponse>(path, {
     ...options,
@@ -245,7 +254,7 @@ export function apiGet<TResponse>(
 export function apiPost<TResponse>(
   path: string,
   json?: unknown,
-  options: Omit<ApiRequestOptions, "method" | "json"> = {},
+  options: Omit<ApiRequestOptions, "method" | "json" | "formData"> = {},
 ): Promise<TResponse> {
   return apiRequest<TResponse>(path, {
     ...options,
@@ -254,10 +263,22 @@ export function apiPost<TResponse>(
   });
 }
 
+export function apiPostForm<TResponse>(
+  path: string,
+  formData: FormData,
+  options: Omit<ApiRequestOptions, "method" | "json" | "formData"> = {},
+): Promise<TResponse> {
+  return apiRequest<TResponse>(path, {
+    ...options,
+    method: "POST",
+    formData,
+  });
+}
+
 export function apiPatch<TResponse>(
   path: string,
   json: unknown,
-  options: Omit<ApiRequestOptions, "method" | "json"> = {},
+  options: Omit<ApiRequestOptions, "method" | "json" | "formData"> = {},
 ): Promise<TResponse> {
   return apiRequest<TResponse>(path, {
     ...options,
@@ -269,7 +290,7 @@ export function apiPatch<TResponse>(
 export function apiPut<TResponse>(
   path: string,
   json: unknown,
-  options: Omit<ApiRequestOptions, "method" | "json"> = {},
+  options: Omit<ApiRequestOptions, "method" | "json" | "formData"> = {},
 ): Promise<TResponse> {
   return apiRequest<TResponse>(path, {
     ...options,
@@ -280,7 +301,7 @@ export function apiPut<TResponse>(
 
 export function apiDelete<TResponse = void>(
   path: string,
-  options: Omit<ApiRequestOptions, "method" | "json"> = {},
+  options: Omit<ApiRequestOptions, "method" | "json" | "formData"> = {},
 ): Promise<TResponse> {
   return apiRequest<TResponse>(path, {
     ...options,
