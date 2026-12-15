@@ -316,7 +316,7 @@ def test_budgets_parent_rollup_splits_no_double_count_and_dashboard_export(
         exported: dict[str, Any] = json.loads(
             client.get("/api/v1/export/data.json").text,
         )
-        assert exported["schema_version"] == "1.2"
+        assert exported["schema_version"] == "1.3"
         assert len(exported["budgets"]) == 3
 
         patched: dict[str, Any] = client.patch(

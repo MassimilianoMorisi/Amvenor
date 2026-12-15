@@ -1,9 +1,11 @@
+import calendar
 import re
 from datetime import date, timedelta
 from http import HTTPStatus
 from typing import Final
 
 from app.core.errors import AppError, ValidationErrorItem
+from app.models.recurring import RecurrenceFrequency
 
 MONTH_PATTERN: Final[re.Pattern[str]] = re.compile(r"^[1-9]\d{3}-(0[1-9]|1[0-2])$")
 
@@ -56,3 +58,37 @@ def get_previous_month(month: str) -> str:
     if month_num == 1:
         return f"{year - 1:04d}-12"
     return f"{year:04d}-{month_num - 1:02d}"
+
+
+def advance_recurring_date(
+    *,
+    start_date: date,
+    current_date: date,
+    frequency: RecurrenceFrequency,
+    interval: int,
+) -> date:
+    """Compute the next occurrence date anchored to start_date.day to prevent drift."""
+    if interval < 1:
+        raise ValueError("Recurrence interval must be at least 1.")
+
+    if frequency is RecurrenceFrequency.DAILY:
+        return current_date + timedelta(days=interval)
+
+    if frequency is RecurrenceFrequency.WEEKLY:
+        return current_date + timedelta(weeks=interval)
+
+    if frequency is RecurrenceFrequency.MONTHLY:
+        months_since_start: int = (current_date.year - start_date.year) * 12 + (
+            current_date.month - start_date.month
+        )
+        next_offset: int = months_since_start + interval
+        total_months: int = (start_date.month - 1) + next_offset
+        target_year: int = start_date.year + (total_months // 12)
+        target_month: int = (total_months % 12) + 1
+        max_day: int = calendar.monthrange(target_year, target_month)[1]
+        return date(target_year, target_month, min(start_date.day, max_day))
+
+    target_year = current_date.year + interval
+    target_month = start_date.month
+    max_day = calendar.monthrange(target_year, target_month)[1]
+    return date(target_year, target_month, min(start_date.day, max_day))

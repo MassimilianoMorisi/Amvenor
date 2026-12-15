@@ -9,12 +9,13 @@ from app.core.errors import AppError
 from app.models.account import Account
 from app.models.budget import Budget
 from app.models.ledger import JournalEntry
+from app.models.recurring import RecurringRule
 from app.models.user import User
 from app.schemas.user import UpdateProfileRequest
 
 
 def has_financial_records(db: Session, user_id: uuid.UUID) -> bool:
-    """Return True once the user owns a money account, journal entry, or budget."""
+    """Return True once the user owns accounts, entries, budgets, or recurring rules."""
     account_stmt: Select[uuid.UUID] = (
         select(Account.id)
         .where(Account.user_id == user_id, Account.is_system.is_(False))
@@ -32,7 +33,13 @@ def has_financial_records(db: Session, user_id: uuid.UUID) -> bool:
     budget_stmt: Select[uuid.UUID] = (
         select(Budget.id).where(Budget.user_id == user_id).limit(1)
     )
-    return db.scalar(budget_stmt) is not None
+    if db.scalar(budget_stmt) is not None:
+        return True
+
+    recurring_stmt: Select[uuid.UUID] = (
+        select(RecurringRule.id).where(RecurringRule.user_id == user_id).limit(1)
+    )
+    return db.scalar(recurring_stmt) is not None
 
 
 def update_user_profile(
