@@ -3,7 +3,7 @@ from __future__ import annotations
 from enum import StrEnum
 from functools import lru_cache
 from pathlib import Path
-from typing import ClassVar, Final, Self
+from typing import Any, ClassVar, Final, Self
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -119,7 +119,8 @@ class Settings(BaseSettings):
 
     @classmethod
     def from_env(cls) -> Self:
-        return cls()  # pyright: ignore[reportCallIssue]
+        overrides: dict[str, Any] = {}
+        return cls(**overrides)
 
 
 @lru_cache
