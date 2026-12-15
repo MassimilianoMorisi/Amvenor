@@ -222,19 +222,6 @@ def test_account_and_ledger_database_constraints(
             db.commit()
         db.rollback()
 
-        db.add(
-            JournalEntry(
-                user_id=user.id,
-                entry_type=JournalEntryType.EXPENSE,
-                transaction_date=date(2026, 12, 8),
-                category_id=None,
-                description="Missing category",
-            ),
-        )
-        with pytest.raises(IntegrityError):
-            db.commit()
-        db.rollback()
-
         bank: Account = Account(
             user_id=user.id,
             name="Main Bank",
@@ -249,7 +236,6 @@ def test_account_and_ledger_database_constraints(
             user_id=user.id,
             entry_type=JournalEntryType.OPENING_BALANCE,
             transaction_date=date(2026, 12, 8),
-            category_id=None,
             description="Opening balance",
         )
         db.add(opening)
@@ -261,6 +247,51 @@ def test_account_and_ledger_database_constraints(
                 account_id=bank.id,
                 currency="EUR",
                 amount=Decimal("0.0000"),
+            ),
+        )
+        with pytest.raises(IntegrityError):
+            db.commit()
+        db.rollback()
+
+        # Re-add valid entry to test blank memo and negative line_order constraints
+        bank = Account(
+            user_id=user.id,
+            name="Main Bank",
+            account_type=AccountType.BANK,
+            currency="EUR",
+            is_system=False,
+        )
+        db.add(bank)
+        db.flush()
+        opening = JournalEntry(
+            user_id=user.id,
+            entry_type=JournalEntryType.OPENING_BALANCE,
+            transaction_date=date(2026, 12, 8),
+            description="Opening balance",
+        )
+        db.add(opening)
+        db.commit()
+
+        db.add(
+            JournalLine(
+                entry_id=opening.id,
+                account_id=bank.id,
+                currency="EUR",
+                amount=Decimal("10.0000"),
+                memo="   ",
+            ),
+        )
+        with pytest.raises(IntegrityError):
+            db.commit()
+        db.rollback()
+
+        db.add(
+            JournalLine(
+                entry_id=opening.id,
+                account_id=bank.id,
+                currency="EUR",
+                amount=Decimal("10.0000"),
+                line_order=-1,
             ),
         )
         with pytest.raises(IntegrityError):
@@ -309,7 +340,6 @@ def test_protective_fks_block_direct_delete_while_gdpr_user_delete_cascades(
             user_id=user.id,
             entry_type=JournalEntryType.EXPENSE,
             transaction_date=date(2026, 12, 8),
-            category_id=child_cat.id,
             description="Supermarket",
         )
         db.add(expense_entry)
@@ -322,12 +352,15 @@ def test_protective_fks_block_direct_delete_while_gdpr_user_delete_cascades(
                     account_id=bank.id,
                     currency="EUR",
                     amount=Decimal("-42.5000"),
+                    line_order=0,
                 ),
                 JournalLine(
                     entry_id=expense_entry.id,
                     account_id=sys_expense.id,
+                    category_id=child_cat.id,
                     currency="EUR",
                     amount=Decimal("42.5000"),
+                    line_order=1,
                 ),
             ],
         )
@@ -337,7 +370,6 @@ def test_protective_fks_block_direct_delete_while_gdpr_user_delete_cascades(
             user_id=user.id,
             entry_type=JournalEntryType.REVERSAL,
             transaction_date=expense_entry.transaction_date,
-            category_id=child_cat.id,
             description="Reversal: Supermarket",
             reverses_entry_id=expense_entry.id,
         )
@@ -351,12 +383,15 @@ def test_protective_fks_block_direct_delete_while_gdpr_user_delete_cascades(
                     account_id=bank.id,
                     currency="EUR",
                     amount=Decimal("42.5000"),
+                    line_order=0,
                 ),
                 JournalLine(
                     entry_id=reversal_entry.id,
                     account_id=sys_expense.id,
+                    category_id=child_cat.id,
                     currency="EUR",
                     amount=Decimal("-42.5000"),
+                    line_order=1,
                 ),
             ],
         )
@@ -367,7 +402,6 @@ def test_protective_fks_block_direct_delete_while_gdpr_user_delete_cascades(
                 user_id=user.id,
                 entry_type=JournalEntryType.REVERSAL,
                 transaction_date=expense_entry.transaction_date,
-                category_id=child_cat.id,
                 description="Duplicate reversal",
                 reverses_entry_id=expense_entry.id,
             ),

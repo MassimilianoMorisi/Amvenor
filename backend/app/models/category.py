@@ -21,7 +21,9 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base
 
 if TYPE_CHECKING:
-    from app.models.ledger import JournalEntry
+    from app.models.budget import Budget
+    from app.models.ledger import JournalLine
+    from app.models.recurring import RecurringRule
     from app.models.user import User
 
 
@@ -94,7 +96,19 @@ class Category(Base):
         remote_side=[id],
         back_populates="children",
     )
-    children: Mapped[list[Category]] = relationship(back_populates="parent")
-    journal_entries: Mapped[list[JournalEntry]] = relationship(
+    children: Mapped[list[Category]] = relationship(
+        back_populates="parent",
+        passive_deletes="all",
+    )
+    journal_lines: Mapped[list[JournalLine]] = relationship(
         back_populates="category",
+        passive_deletes="all",
+    )
+    budgets: Mapped[list[Budget]] = relationship(
+        back_populates="category",
+        passive_deletes="all",
+    )
+    recurring_rules: Mapped[list[RecurringRule]] = relationship(
+        back_populates="category",
+        passive_deletes="all",
     )

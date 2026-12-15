@@ -367,3 +367,80 @@ def test_dashboard_summary_zero_decimal_currency_and_user_isolation(
         assert summary_b["monthly_expense"] == "0.00"
         assert summary_b["total_balance"] == "0.00"
         assert summary_b["accounts"] == []
+
+
+def test_dashboard_summary_aggregates_and_reverses_split_transactions(
+    integration_settings: Settings,
+    clean_integration_db: Engine,
+) -> None:
+    app: FastAPI = create_app(integration_settings)
+
+    with TestClient(app) as client:
+        headers: dict[str, str] = _setup_user(
+            client,
+            settings=integration_settings,
+            email="dash-split@example.com",
+            currency="EUR",
+        )
+
+        bank_id: str = client.post(
+            "/api/v1/accounts",
+            headers=headers,
+            json={
+                "name": "Checking",
+                "account_type": "bank",
+                "opening_balance": "500.00",
+                "opening_balance_date": "2026-12-01",
+            },
+        ).json()["id"]
+
+        categories: list[dict[str, Any]] = client.get("/api/v1/categories").json()
+        groceries_id: str = next(
+            c["id"] for c in categories if c["name"] == "Groceries"
+        )
+        home_goods_id: str = next(
+            c["id"] for c in categories if c["name"] == "Home Goods"
+        )
+
+        split_id: str = client.post(
+            "/api/v1/transactions",
+            headers=headers,
+            json={
+                "transaction_type": "expense",
+                "transaction_date": "2026-12-08",
+                "amount": "150.00",
+                "description": "Department store",
+                "account_id": bank_id,
+                "splits": [
+                    {"category_id": groceries_id, "amount": "60.00"},
+                    {"category_id": home_goods_id, "amount": "90.00"},
+                ],
+            },
+        ).json()["id"]
+
+        summary: dict[str, Any] = client.get(
+            "/api/v1/dashboard/summary?month=2026-12",
+        ).json()
+        assert summary["monthly_expense"] == "150.00"
+        assert summary["total_balance"] == "350.00"
+        assert [
+            (item["category_name"], item["amount"])
+            for item in summary["expense_by_category"]
+        ] == [("Home Goods", "90.00"), ("Groceries", "60.00")]
+        assert summary["recent_transactions"][0]["is_split"] is True
+        assert len(summary["recent_transactions"][0]["splits"]) == 2
+
+        assert (
+            client.delete(
+                f"/api/v1/transactions/{split_id}",
+                headers=headers,
+            ).status_code
+            == HTTPStatus.NO_CONTENT
+        )
+
+        after_delete: dict[str, Any] = client.get(
+            "/api/v1/dashboard/summary?month=2026-12",
+        ).json()
+        assert after_delete["monthly_expense"] == "0.00"
+        assert after_delete["total_balance"] == "500.00"
+        assert after_delete["expense_by_category"] == []
