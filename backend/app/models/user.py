@@ -13,6 +13,7 @@ if TYPE_CHECKING:
     from app.models.account import Account
     from app.models.budget import Budget
     from app.models.category import Category
+    from app.models.goal import SavingsGoal, SavingsGoalContribution
     from app.models.ledger import JournalEntry
     from app.models.recurring import RecurringOccurrence, RecurringRule
     from app.models.session import UserSession
@@ -90,6 +91,16 @@ class User(Base):
         passive_deletes=True,
     )
     recurring_occurrences: Mapped[list[RecurringOccurrence]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    savings_goals: Mapped[list[SavingsGoal]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    savings_goal_contributions: Mapped[list[SavingsGoalContribution]] = relationship(
         back_populates="user",
         cascade="all, delete-orphan",
         passive_deletes=True,

@@ -222,6 +222,75 @@ export interface CopyPreviousBudgetsResponse {
   readonly skipped_count: number;
 }
 
+export type GoalStatus = "in_progress" | "completed";
+
+export interface GoalContributionResponse {
+  readonly id: string;
+  readonly goal_id: string;
+  readonly contribution_date: string;
+  readonly amount: string;
+  readonly currency: string;
+  readonly note: string | null;
+  readonly created_at: string;
+}
+
+export interface SavingsGoalResponse {
+  readonly id: string;
+  readonly name: string;
+  readonly target_amount: string;
+  readonly current_amount: string;
+  readonly remaining_amount: string;
+  readonly percent_complete: string;
+  readonly status: GoalStatus;
+  readonly currency: string;
+  readonly target_date: string | null;
+  readonly linked_account_id: string | null;
+  readonly linked_account_name: string | null;
+  readonly notes: string | null;
+  readonly is_archived: boolean;
+  readonly contributions_count: number;
+  readonly created_at: string;
+  readonly updated_at: string;
+}
+
+export interface SavingsGoalDetailResponse extends SavingsGoalResponse {
+  readonly contributions: readonly GoalContributionResponse[];
+}
+
+export interface SavingsGoalListResponse {
+  readonly currency: string;
+  readonly total_target: string;
+  readonly total_saved: string;
+  readonly total_remaining: string;
+  readonly percent_complete: string;
+  readonly active_count: number;
+  readonly completed_count: number;
+  readonly goals: readonly SavingsGoalResponse[];
+}
+
+export interface CreateGoalPayload {
+  readonly name: string;
+  readonly target_amount: string;
+  readonly target_date?: string | null;
+  readonly linked_account_id?: string | null;
+  readonly notes?: string | null;
+}
+
+export interface UpdateGoalPayload {
+  readonly name?: string;
+  readonly target_amount?: string;
+  readonly target_date?: string | null;
+  readonly linked_account_id?: string | null;
+  readonly notes?: string | null;
+  readonly is_archived?: boolean;
+}
+
+export interface CreateGoalContributionPayload {
+  readonly amount: string;
+  readonly contribution_date?: string | null;
+  readonly note?: string | null;
+}
+
 export interface CategorySpendingItem {
   readonly category_id: string;
   readonly category_name: string;
@@ -238,6 +307,16 @@ export interface DashboardBudgetSummary {
   readonly items: readonly BudgetItemResponse[];
 }
 
+export interface DashboardGoalsSummary {
+  readonly total_target: string;
+  readonly total_saved: string;
+  readonly total_remaining: string;
+  readonly percent_complete: string;
+  readonly active_count: number;
+  readonly completed_count: number;
+  readonly items: readonly SavingsGoalResponse[];
+}
+
 export interface DashboardSummaryResponse {
   readonly month: string;
   readonly period_start: string;
@@ -251,6 +330,7 @@ export interface DashboardSummaryResponse {
   readonly expense_by_category: readonly CategorySpendingItem[];
   readonly recent_transactions: readonly TransactionResponse[];
   readonly budget_summary: DashboardBudgetSummary;
+  readonly goals_summary: DashboardGoalsSummary;
   readonly due_recurring_count: number;
 }
 

@@ -10,6 +10,7 @@ from sqlalchemy.sql import Select
 from app.core.errors import AppError, ValidationErrorItem
 from app.core.money import validate_money_precision
 from app.models.account import Account, AccountType
+from app.models.goal import SavingsGoal
 from app.models.ledger import JournalEntryType, JournalLine
 from app.models.recurring import RecurringRule
 from app.models.user import User
@@ -247,6 +248,21 @@ def delete_account(
             message=(
                 "Accounts referenced by recurring rules cannot be deleted; "
                 "archive them instead."
+            ),
+        )
+
+    has_goals_stmt: Select[uuid.UUID] = (
+        select(SavingsGoal.id)
+        .where(SavingsGoal.linked_account_id == account.id)
+        .limit(1)
+    )
+    if db.scalar(has_goals_stmt) is not None:
+        raise AppError(
+            status_code=HTTPStatus.CONFLICT,
+            code="account_in_use",
+            message=(
+                "Accounts linked to savings goals cannot be deleted; "
+                "unlink or archive them instead."
             ),
         )
 

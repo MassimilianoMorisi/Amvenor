@@ -5,6 +5,7 @@ from pydantic import BaseModel
 
 from app.schemas.account import AccountResponse
 from app.schemas.budget import BudgetItemResponse
+from app.schemas.goal import SavingsGoalResponse
 from app.schemas.transaction import TransactionResponse
 
 
@@ -24,6 +25,16 @@ class DashboardBudgetSummary(BaseModel):
     items: list[BudgetItemResponse]
 
 
+class DashboardGoalsSummary(BaseModel):
+    total_target: str
+    total_saved: str
+    total_remaining: str
+    percent_complete: str
+    active_count: int
+    completed_count: int
+    items: list[SavingsGoalResponse]
+
+
 class DashboardSummaryResponse(BaseModel):
     month: str
     period_start: date
@@ -37,4 +48,5 @@ class DashboardSummaryResponse(BaseModel):
     expense_by_category: list[CategorySpendingItem]
     recent_transactions: list[TransactionResponse]
     budget_summary: DashboardBudgetSummary
+    goals_summary: DashboardGoalsSummary
     due_recurring_count: int

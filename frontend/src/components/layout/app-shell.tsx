@@ -26,6 +26,7 @@ function getNavItems(isAuthenticated: boolean): readonly NavItem[] {
     },
     { label: "Recurring", href: "/recurring", available: isAuthenticated },
     { label: "Budgets", href: "/budgets", available: isAuthenticated },
+    { label: "Goals", href: "/goals", available: isAuthenticated },
     { label: "Categories", href: "/categories", available: isAuthenticated },
     { label: "Export", href: "/export", available: isAuthenticated },
     { label: "Profile", href: "/profile", available: isAuthenticated },

@@ -24,7 +24,9 @@ import type {
   BudgetStatus,
   CategorySpendingItem,
   DashboardSummaryResponse,
+  GoalStatus,
   ProcessDueResponse,
+  SavingsGoalResponse,
   TransactionResponse,
   UserResponse,
 } from "@/lib/api";
@@ -57,8 +59,13 @@ const BUDGET_PROGRESS_STYLES: Readonly<Record<BudgetStatus, string>> = {
   over_budget: "bg-red-600 dark:bg-red-500",
 };
 
-function getProgressBarWidth(percentUsed: string): number {
-  const parsed: number = Number.parseFloat(percentUsed);
+const GOAL_PROGRESS_STYLES: Readonly<Record<GoalStatus, string>> = {
+  in_progress: "bg-indigo-600 dark:bg-indigo-400",
+  completed: "bg-emerald-600 dark:bg-emerald-500",
+};
+
+function getProgressBarWidth(percentValue: string): number {
+  const parsed: number = Number.parseFloat(percentValue);
   if (!Number.isFinite(parsed) || parsed <= 0) {
     return 0;
   }
@@ -218,6 +225,12 @@ function AuthenticatedDashboard({
             className="rounded-md border border-neutral-300 bg-white px-3 py-1.5 text-xs font-medium text-neutral-800 transition-colors hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800"
           >
             Budgets
+          </Link>
+          <Link
+            href="/goals"
+            className="rounded-md border border-neutral-300 bg-white px-3 py-1.5 text-xs font-medium text-neutral-800 transition-colors hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800"
+          >
+            Goals
           </Link>
           <Link
             href="/accounts"
@@ -665,6 +678,121 @@ function AuthenticatedDashboard({
                               style={{ width: `${barWidth}%` }}
                             />
                           </div>
+                        </li>
+                      );
+                    },
+                  )}
+                </ul>
+              </div>
+            )}
+          </section>
+
+          {/* Savings Goals Summary */}
+          <section
+            aria-label="Savings goals progress"
+            className="rounded-lg border border-neutral-200 bg-white p-5 dark:border-neutral-800 dark:bg-neutral-900"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">
+                  Savings goals
+                </h2>
+                {summary.goals_summary.completed_count > 0 && (
+                  <span className="rounded bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                    {summary.goals_summary.completed_count} completed
+                  </span>
+                )}
+              </div>
+              <Link
+                href="/goals"
+                className="text-xs font-medium text-neutral-600 underline hover:no-underline dark:text-neutral-400"
+              >
+                Manage goals
+              </Link>
+            </div>
+
+            {summary.goals_summary.items.length === 0 ? (
+              <div className="mt-4">
+                <EmptyState
+                  title="No active savings goals"
+                  description="Set up savings targets to track progress toward your financial milestones here."
+                  action={
+                    <Link
+                      href="/goals"
+                      className="rounded-md bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-200"
+                    >
+                      Create a goal
+                    </Link>
+                  }
+                />
+              </div>
+            ) : (
+              <div className="mt-4 space-y-4">
+                <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
+                  <span className="text-neutral-600 dark:text-neutral-400">
+                    Saved{" "}
+                    <span className="font-mono font-semibold text-neutral-900 dark:text-neutral-100">
+                      {formatMoneyDisplay(
+                        summary.goals_summary.total_saved,
+                        summary.currency,
+                      )}
+                    </span>{" "}
+                    of{" "}
+                    <span className="font-mono font-semibold text-neutral-900 dark:text-neutral-100">
+                      {formatMoneyDisplay(
+                        summary.goals_summary.total_target,
+                        summary.currency,
+                      )}
+                    </span>{" "}
+                    ({summary.goals_summary.percent_complete}%)
+                  </span>
+                  <span className="font-mono font-medium text-neutral-600 dark:text-neutral-400">
+                    {formatMoneyDisplay(
+                      summary.goals_summary.total_remaining,
+                      summary.currency,
+                    )}{" "}
+                    remaining
+                  </span>
+                </div>
+
+                <ul className="grid gap-3 sm:grid-cols-2">
+                  {summary.goals_summary.items.map(
+                    (goal: SavingsGoalResponse): ReactElement => {
+                      const barWidth: number = getProgressBarWidth(
+                        goal.percent_complete,
+                      );
+                      return (
+                        <li
+                          key={goal.id}
+                          className="rounded-md border border-neutral-200/80 bg-neutral-50/70 p-3 dark:border-neutral-800 dark:bg-neutral-950/50"
+                        >
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <span className="truncate font-medium text-neutral-900 dark:text-neutral-100">
+                              {goal.name}
+                            </span>
+                            <span className="whitespace-nowrap font-mono text-neutral-600 dark:text-neutral-400">
+                              {formatMoneyDisplay(
+                                goal.current_amount,
+                                goal.currency,
+                              )}{" "}
+                              /{" "}
+                              {formatMoneyDisplay(
+                                goal.target_amount,
+                                goal.currency,
+                              )}
+                            </span>
+                          </div>
+                          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-neutral-200 dark:bg-neutral-800">
+                            <div
+                              className={`h-full rounded-full ${GOAL_PROGRESS_STYLES[goal.status]}`}
+                              style={{ width: `${barWidth}%` }}
+                            />
+                          </div>
+                          {goal.target_date !== null && (
+                            <p className="mt-1.5 text-[11px] text-neutral-500 dark:text-neutral-400">
+                              Target: {goal.target_date}
+                            </p>
+                          )}
                         </li>
                       );
                     },
