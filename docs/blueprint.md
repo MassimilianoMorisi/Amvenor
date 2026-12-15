@@ -25,12 +25,15 @@ It starts as a focused, reliable tool for personal daily use and is architected 
 
 ## 3. Phase 9 Scope — Personal Finance Depth
 
-Phase 9 expands AMVENOR's daily personal finance workflows on top of the single-currency double-entry engine (`ADR-0001`), delivered in six sequential vertical slices:
+Phase 9 expands AMVENOR's daily personal finance workflows on top of the single-currency double-entry engine (`ADR-0001`), delivered in six sequential vertical slices.
 
-1. **9.1 Split Transactions:** Allocate a single income or expense transaction across multiple categories with per-split amounts and optional memos (`ADR-0006`).
-2. **9.2 Budgets:** Period-based spending limits per category (and parent category rollups) compared against ledger expense totals, surfaced on a dedicated Budgets view and the monthly dashboard.
-3. **9.3 Recurring Transactions:** Reusable schedules for regular income, expenses, and transfers with idempotent generation and user visibility/control (dedicated ADR to define execution strategy without Redis/Celery).
-4. **9.4 Savings Goals:** Target amounts, optional target dates, and progress tracking for personal financial goals.
+### Delivered in `v0.2.0` (Phases 9.1–9.4)
+1. **9.1 Split Transactions (`ADR-0006`):** Allocate a single income or expense transaction across 2–50 categories with per-split amounts and optional memos, line-level categorization, exact reversals, and per-split CSV rows.
+2. **9.2 Monthly Budgets:** Monthly (`YYYY-MM`) spending limits per expense category with automatic parent-category rollup across subcategories (no double-counting in monthly totals), 80% warning / over-budget status, previous-month copy, and Dashboard progress summary.
+3. **9.3 Recurring Transactions (`ADR-0007`):** Daily/weekly/monthly/yearly templates for income, expenses, and transfers with anchored month-end/leap-year date clamping and explicit, idempotent PostgreSQL-backed execution (`process-due`, `post-next`, `skip-next`) plus a Dashboard due-items banner.
+4. **9.4 Savings Goals:** Target amounts, optional target dates and linked accounts, derived progress from contribution deposits/withdrawals with negative-balance protection, expandable contribution history, Dashboard summary, and JSON export (`schema_version` `1.4`).
+
+### Remaining Phase 9 Slices (9.5–9.6)
 5. **9.5 CSV Import:** Upload, column mapping, preview/validation, deduplication, and atomic batch posting of bank/card statement CSV files.
 6. **9.6 Receipt & File Attachments:** Upload, secure storage, viewing, and GDPR-compliant deletion of receipts/documents attached to transactions (dedicated ADR to define storage boundaries and validation).
 
@@ -50,11 +53,11 @@ Phase 9 expands AMVENOR's daily personal finance workflows on top of the single-
 - **Frontend–Backend Boundary:** FastAPI is the sole source of business logic and data. Next.js stays thin and communicates with the backend via same-origin `/api` requests. Authentication uses `HttpOnly` cookies with CSRF protection. Private user data is fetched client-side.
 - **Financial Integrity Rules:**
   - `Decimal` in Python, `NUMERIC(19, 4)` in PostgreSQL, fixed-scale strings in JSON/UI; zero floating-point arithmetic for money.
-  - Every account and ledger entry stores its currency code.
-  - Minimal, immutable double-entry ledger hidden behind a simple UI (`ADR-0005`, `ADR-0006`).
+  - Every account, ledger line, budget, recurring rule, and savings goal stores its ISO 4217 currency code; `base_currency` locks once any financial record exists (`ADR-0001`).
+  - Minimal, immutable double-entry ledger hidden behind a simple UI (`ADR-0005`, `ADR-0006`), with explicit idempotent recurring materialization (`ADR-0007`).
   - Strict per-user data isolation enforced and tested on every endpoint.
 - **Git & Quality Conventions:**
-  - Permanent branches: `main` (stable releases) and `develop` (integration). Work happens on short-lived branches (`feature/*`, `fix/*`, `refactor/*`, `docs/*`) merged via `--no-ff`.
+  - Permanent branches: `main` (stable releases) and `develop` (integration). Work happens on short-lived branches (`feature/*`, `fix/*`, `refactor/*`, `docs/*`, `release/*`) merged via `--no-ff`.
   - Conventional Commits in English (`<type>(<scope>): <description>`).
   - Code, identifiers, UI text, and documentation in English.
   - Automated unit and PostgreSQL integration tests running against an isolated test database (`POSTGRES_TEST_DB`).
@@ -67,7 +70,7 @@ Phase 9 expands AMVENOR's daily personal finance workflows on top of the single-
 | --- | --- |
 | **Over-engineering the double-entry ledger** | Keep the ledger minimal and extend it only with targeted ADRs (e.g., line-level categorization in `ADR-0006`) before building dependent modules like budgets. |
 | **Immutability vs. GDPR data deletion** | Separate daily logical deletion (ledger reversal) from account erasure (explicit hard-delete cascade / storage cleanup). |
-| **Recurring execution without background queues** | Design an idempotent, PostgreSQL-backed execution model before introducing Redis/Celery (`ADR-0002`). |
+| **Recurring execution without background queues** | Implemented an explicit, idempotent PostgreSQL-backed execution model (`ADR-0007`) without introducing Redis/Celery (`ADR-0002`). |
 | **File attachment security & storage coupling** | Isolate binary storage behind a narrow backend interface with strict MIME/size checks and private authenticated streaming before implementing Phase 9.6. |
 | **Same-origin `/api` proxy differences in production** | Keep frontend API calls agnostic (always `/api/...`) so Next.js rewrites handle dev and a reverse proxy handles production cleanly. |
 | **Windows vs. Linux environment drift** | Develop inside WSL 2 on Windows, use Docker Compose for PostgreSQL, and enforce line endings via `.gitattributes`. |
