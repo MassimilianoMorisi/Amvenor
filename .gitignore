@@ -26,3 +26,10 @@ frontend/AGENTS.md
 .DS_Store
 Thumbs.db
 .vscode/
+
+# Local logs & dumps
+*pytest_output*.txt
+*pytest*.log
+*repo_dump*.txt
+*repo_dump*.md
+*.dump.txt
