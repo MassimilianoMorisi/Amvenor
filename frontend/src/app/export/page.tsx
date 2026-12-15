@@ -432,9 +432,9 @@ function ExportWorkspace({ user }: ExportWorkspaceProps): ReactElement {
           <p className="mt-1 text-xs text-neutral-600 dark:text-neutral-400">
             Download a complete structured snapshot of your profile, active and
             archived accounts with derived balances, categories, monthly
-            budgets, active transactions, and the full immutable double-entry
-            ledger (including opening balances and reversals). Password hashes
-            and session tokens are never included.
+            budgets, recurring rules, active transactions, and the full
+            immutable double-entry ledger (including opening balances and
+            reversals). Password hashes and session tokens are never included.
           </p>
         </div>
 
