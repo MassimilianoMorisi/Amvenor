@@ -138,7 +138,7 @@ export function AppShell({ children }: AppShellProps): ReactElement {
         </nav>
 
         <div className="border-t border-neutral-200 px-6 py-4 text-xs text-neutral-500 dark:border-neutral-800 dark:text-neutral-400">
-          Personal Financial OS · MVP
+          Personal Financial OS
         </div>
       </aside>
 
