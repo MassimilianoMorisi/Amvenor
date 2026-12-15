@@ -43,6 +43,15 @@ export {
 } from "./categories";
 export { getDashboardSummary } from "./dashboard";
 export { downloadFullDataJson, downloadTransactionsCsv } from "./export";
+export {
+  addGoalContribution,
+  createGoal,
+  deleteGoal,
+  deleteGoalContribution,
+  getGoalDetail,
+  listGoals,
+  updateGoal,
+} from "./goals";
 export { getHealth, getReadiness } from "./health";
 export {
   createRecurringRule,
@@ -76,10 +85,15 @@ export type {
   CreateAccountPayload,
   CreateBudgetPayload,
   CreateCategoryPayload,
+  CreateGoalContributionPayload,
+  CreateGoalPayload,
   CreateRecurringRulePayload,
   CsvExportFilters,
   DashboardBudgetSummary,
+  DashboardGoalsSummary,
   DashboardSummaryResponse,
+  GoalContributionResponse,
+  GoalStatus,
   HealthResponse,
   LoginPayload,
   MonthlyBudgetsResponse,
@@ -93,6 +107,9 @@ export type {
   RecurringRuleListResponse,
   RecurringRuleResponse,
   RegisterPayload,
+  SavingsGoalDetailResponse,
+  SavingsGoalListResponse,
+  SavingsGoalResponse,
   TransactionListFilters,
   TransactionPayload,
   TransactionResponse,
@@ -102,6 +119,7 @@ export type {
   UpdateAccountPayload,
   UpdateBudgetPayload,
   UpdateCategoryPayload,
+  UpdateGoalPayload,
   UpdateProfilePayload,
   UpdateRecurringRulePayload,
   UserResponse,
