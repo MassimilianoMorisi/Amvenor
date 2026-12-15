@@ -13,6 +13,7 @@ from app.core.money import format_money
 from app.models.account import Account, AccountType
 from app.models.budget import Budget
 from app.models.category import Category
+from app.models.goal import SavingsGoal, SavingsGoalContribution
 from app.models.ledger import JournalEntry, JournalEntryType, JournalLine
 from app.models.recurring import RecurrenceFrequency, RecurringRule
 from app.models.user import User
@@ -20,9 +21,11 @@ from app.schemas.account import AccountResponse
 from app.schemas.category import CategoryResponse
 from app.schemas.export import (
     ExportBudget,
+    ExportGoalContribution,
     ExportJournalEntry,
     ExportJournalLine,
     ExportRecurringRule,
+    ExportSavingsGoal,
     FullDataExportResponse,
 )
 from app.schemas.transaction import TransactionResponse, TransactionType
@@ -235,6 +238,61 @@ def export_full_user_data(
         for rule in recurring_models
     ]
 
+    goals_stmt: Select[SavingsGoal] = (
+        select(SavingsGoal)
+        .options(
+            joinedload(SavingsGoal.linked_account),
+            joinedload(SavingsGoal.contributions),
+        )
+        .where(SavingsGoal.user_id == user.id)
+        .order_by(
+            SavingsGoal.created_at.asc(),
+            SavingsGoal.id.asc(),
+        )
+    )
+    goal_models: list[SavingsGoal] = list(db.scalars(goals_stmt).unique().all())
+    savings_goals: list[ExportSavingsGoal] = []
+    for goal in goal_models:
+        sorted_contribs: list[SavingsGoalContribution] = sorted(
+            goal.contributions,
+            key=lambda c: (c.contribution_date, c.created_at, str(c.id)),
+        )
+        current_total: Decimal = sum(
+            (c.amount for c in sorted_contribs),
+            Decimal("0"),
+        )
+        savings_goals.append(
+            ExportSavingsGoal(
+                id=goal.id,
+                name=goal.name,
+                target_amount=format_money(goal.target_amount, goal.currency),
+                current_amount=format_money(current_total, goal.currency),
+                currency=goal.currency,
+                target_date=goal.target_date,
+                linked_account_id=goal.linked_account_id,
+                linked_account_name=(
+                    goal.linked_account.name
+                    if goal.linked_account is not None
+                    else None
+                ),
+                notes=goal.notes,
+                is_archived=goal.is_archived,
+                created_at=goal.created_at,
+                updated_at=goal.updated_at,
+                contributions=[
+                    ExportGoalContribution(
+                        id=c.id,
+                        contribution_date=c.contribution_date,
+                        amount=format_money(c.amount, c.currency),
+                        currency=c.currency,
+                        note=c.note,
+                        created_at=c.created_at,
+                    )
+                    for c in sorted_contribs
+                ],
+            ),
+        )
+
     transactions: list[TransactionResponse] = list_transactions(
         db,
         user=user,
@@ -302,6 +360,7 @@ def export_full_user_data(
         categories=categories,
         budgets=budgets,
         recurring_rules=recurring_rules,
+        savings_goals=savings_goals,
         transactions=transactions,
         journal_entries=journal_entries,
     )

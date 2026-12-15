@@ -47,6 +47,31 @@ class ExportRecurringRule(BaseModel):
     updated_at: datetime
 
 
+class ExportGoalContribution(BaseModel):
+    id: uuid.UUID
+    contribution_date: date
+    amount: str
+    currency: str
+    note: str | None
+    created_at: datetime
+
+
+class ExportSavingsGoal(BaseModel):
+    id: uuid.UUID
+    name: str
+    target_amount: str
+    current_amount: str
+    currency: str
+    target_date: date | None
+    linked_account_id: uuid.UUID | None
+    linked_account_name: str | None
+    notes: str | None
+    is_archived: bool
+    created_at: datetime
+    updated_at: datetime
+    contributions: list[ExportGoalContribution]
+
+
 class ExportJournalLine(BaseModel):
     id: uuid.UUID
     account_id: uuid.UUID
@@ -74,12 +99,13 @@ class ExportJournalEntry(BaseModel):
 
 
 class FullDataExportResponse(BaseModel):
-    schema_version: Literal["1.3"] = "1.3"
+    schema_version: Literal["1.4"] = "1.4"
     exported_at: datetime
     user: UserResponse
     accounts: list[AccountResponse]
     categories: list[CategoryResponse]
     budgets: list[ExportBudget]
     recurring_rules: list[ExportRecurringRule]
+    savings_goals: list[ExportSavingsGoal]
     transactions: list[TransactionResponse]
     journal_entries: list[ExportJournalEntry]

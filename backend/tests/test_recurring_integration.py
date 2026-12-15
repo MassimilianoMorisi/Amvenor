@@ -258,7 +258,7 @@ def test_recurring_lifecycle_process_due_idempotency_and_skip_post_next(
         exported: dict[str, Any] = json.loads(
             client.get("/api/v1/export/data.json").text,
         )
-        assert exported["schema_version"] == "1.3"
+        assert exported["schema_version"] == "1.4"
         assert len(exported["recurring_rules"]) == 2
 
         tx_count_before: int = len(client.get("/api/v1/transactions").json())
