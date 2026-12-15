@@ -12,7 +12,11 @@ import {
   ErrorState,
   LoadingState,
 } from "@/components/ui/state-primitives";
-import { ApiClientError, getDashboardSummary } from "@/lib/api";
+import {
+  ApiClientError,
+  getDashboardSummary,
+  processDueRecurringRules,
+} from "@/lib/api";
 import type {
   AccountResponse,
   AccountType,
@@ -20,6 +24,7 @@ import type {
   BudgetStatus,
   CategorySpendingItem,
   DashboardSummaryResponse,
+  ProcessDueResponse,
   TransactionResponse,
   UserResponse,
 } from "@/lib/api";
@@ -95,6 +100,12 @@ function AuthenticatedDashboard({
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [loadError, setLoadError] = useState<ApiErrorBanner | null>(null);
 
+  const [isProcessingDue, setIsProcessingDue] = useState<boolean>(false);
+  const [recurringNotice, setRecurringNotice] = useState<string | null>(null);
+  const [recurringError, setRecurringError] = useState<ApiErrorBanner | null>(
+    null,
+  );
+
   const controllerRef = useRef<AbortController | null>(null);
 
   const fetchSummary = useCallback(
@@ -143,7 +154,33 @@ function AuthenticatedDashboard({
     }
     setIsLoading(true);
     setLoadError(null);
+    setRecurringNotice(null);
+    setRecurringError(null);
     setSelectedMonth(nextMonth);
+  }
+
+  async function handleProcessDue(): Promise<void> {
+    setRecurringError(null);
+    setRecurringNotice(null);
+    setIsProcessingDue(true);
+
+    try {
+      const result: ProcessDueResponse = await processDueRecurringRules();
+      const failureNote: string =
+        result.failed_rules.length > 0
+          ? ` (${result.failed_rules.length} failed — check Recurring page)`
+          : "";
+      setRecurringNotice(
+        `Posted ${result.posted_count} due recurring transaction(s)${failureNote}.`,
+      );
+      reloadSummary();
+    } catch (error: unknown) {
+      setRecurringError(
+        toBannerError(error, "Unable to post due recurring transactions."),
+      );
+    } finally {
+      setIsProcessingDue(false);
+    }
   }
 
   const greetingName: string = user.display_name ?? user.email;
@@ -260,6 +297,55 @@ function AuthenticatedDashboard({
         />
       ) : summary !== null ? (
         <>
+          {recurringError !== null && (
+            <ErrorState
+              title="Recurring processing failed"
+              code={recurringError.code}
+              status={recurringError.status}
+              message={recurringError.message}
+            />
+          )}
+
+          {recurringNotice !== null && (
+            <div
+              role="status"
+              className="rounded-md border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300"
+            >
+              {recurringNotice}
+            </div>
+          )}
+
+          {summary.due_recurring_count > 0 && (
+            <section
+              aria-label="Due recurring transactions"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50/80 px-4 py-3 dark:border-amber-900/60 dark:bg-amber-950/30"
+            >
+              <p className="text-xs font-medium text-amber-900 dark:text-amber-200">
+                {summary.due_recurring_count === 1
+                  ? "1 recurring rule has an occurrence due."
+                  : `${summary.due_recurring_count} recurring rules have occurrences due.`}
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={isProcessingDue}
+                  onClick={(): void => {
+                    void handleProcessDue();
+                  }}
+                  className="rounded-md bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-200"
+                >
+                  {isProcessingDue ? "Posting..." : "Post due now"}
+                </button>
+                <Link
+                  href="/recurring"
+                  className="rounded-md border border-amber-300 bg-white px-3 py-1.5 text-xs font-medium text-amber-900 transition-colors hover:bg-amber-100 dark:border-amber-800 dark:bg-neutral-900 dark:text-amber-200 dark:hover:bg-amber-950/60"
+                >
+                  Review rules
+                </Link>
+              </div>
+            </section>
+          )}
+
           {/* KPI Summary Cards */}
           <section
             aria-label="Monthly financial metrics"

@@ -37,3 +37,4 @@ class DashboardSummaryResponse(BaseModel):
     expense_by_category: list[CategorySpendingItem]
     recent_transactions: list[TransactionResponse]
     budget_summary: DashboardBudgetSummary
+    due_recurring_count: int

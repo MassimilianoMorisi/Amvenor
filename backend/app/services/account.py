@@ -3,7 +3,7 @@ from datetime import date
 from decimal import Decimal
 from http import HTTPStatus
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 from sqlalchemy.sql import Select
 
@@ -11,6 +11,7 @@ from app.core.errors import AppError, ValidationErrorItem
 from app.core.money import validate_money_precision
 from app.models.account import Account, AccountType
 from app.models.ledger import JournalEntryType, JournalLine
+from app.models.recurring import RecurringRule
 from app.models.user import User
 from app.schemas.account import CreateAccountRequest, UpdateAccountRequest
 from app.services.ledger import (
@@ -226,6 +227,26 @@ def delete_account(
             code="account_in_use",
             message=(
                 "Accounts with ledger entries cannot be deleted; archive them instead."
+            ),
+        )
+
+    has_recurring_stmt: Select[uuid.UUID] = (
+        select(RecurringRule.id)
+        .where(
+            or_(
+                RecurringRule.account_id == account.id,
+                RecurringRule.destination_account_id == account.id,
+            ),
+        )
+        .limit(1)
+    )
+    if db.scalar(has_recurring_stmt) is not None:
+        raise AppError(
+            status_code=HTTPStatus.CONFLICT,
+            code="account_in_use",
+            message=(
+                "Accounts referenced by recurring rules cannot be deleted; "
+                "archive them instead."
             ),
         )
 

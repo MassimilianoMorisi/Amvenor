@@ -45,6 +45,15 @@ export { getDashboardSummary } from "./dashboard";
 export { downloadFullDataJson, downloadTransactionsCsv } from "./export";
 export { getHealth, getReadiness } from "./health";
 export {
+  createRecurringRule,
+  deleteRecurringRule,
+  listRecurringRules,
+  postNextRecurringOccurrence,
+  processDueRecurringRules,
+  skipNextRecurringOccurrence,
+  updateRecurringRule,
+} from "./recurring";
+export {
   createTransaction,
   deleteTransaction,
   listTransactions,
@@ -67,13 +76,22 @@ export type {
   CreateAccountPayload,
   CreateBudgetPayload,
   CreateCategoryPayload,
+  CreateRecurringRulePayload,
   CsvExportFilters,
   DashboardBudgetSummary,
   DashboardSummaryResponse,
   HealthResponse,
   LoginPayload,
   MonthlyBudgetsResponse,
+  PostNextOccurrenceResponse,
+  ProcessDuePayload,
+  ProcessDueResponse,
   ReadinessResponse,
+  RecurrenceFrequency,
+  RecurringOccurrenceStatus,
+  RecurringProcessFailure,
+  RecurringRuleListResponse,
+  RecurringRuleResponse,
   RegisterPayload,
   TransactionListFilters,
   TransactionPayload,
@@ -85,6 +103,7 @@ export type {
   UpdateBudgetPayload,
   UpdateCategoryPayload,
   UpdateProfilePayload,
+  UpdateRecurringRulePayload,
   UserResponse,
   ValidationErrorItem,
 } from "./types";

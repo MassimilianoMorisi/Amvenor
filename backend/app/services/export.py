@@ -14,6 +14,7 @@ from app.models.account import Account, AccountType
 from app.models.budget import Budget
 from app.models.category import Category
 from app.models.ledger import JournalEntry, JournalEntryType, JournalLine
+from app.models.recurring import RecurrenceFrequency, RecurringRule
 from app.models.user import User
 from app.schemas.account import AccountResponse
 from app.schemas.category import CategoryResponse
@@ -21,6 +22,7 @@ from app.schemas.export import (
     ExportBudget,
     ExportJournalEntry,
     ExportJournalLine,
+    ExportRecurringRule,
     FullDataExportResponse,
 )
 from app.schemas.transaction import TransactionResponse, TransactionType
@@ -189,6 +191,50 @@ def export_full_user_data(
         for budget in budget_models
     ]
 
+    recurring_stmt: Select[RecurringRule] = (
+        select(RecurringRule)
+        .options(
+            joinedload(RecurringRule.account),
+            joinedload(RecurringRule.destination_account),
+            joinedload(RecurringRule.category),
+        )
+        .where(RecurringRule.user_id == user.id)
+        .order_by(
+            RecurringRule.created_at.asc(),
+            RecurringRule.id.asc(),
+        )
+    )
+    recurring_models: list[RecurringRule] = list(db.scalars(recurring_stmt).all())
+    recurring_rules: list[ExportRecurringRule] = [
+        ExportRecurringRule(
+            id=rule.id,
+            transaction_type=TransactionType(rule.transaction_type),
+            amount=format_money(rule.amount, rule.currency),
+            currency=rule.currency,
+            description=rule.description,
+            notes=rule.notes,
+            account_id=rule.account_id,
+            account_name=rule.account.name,
+            destination_account_id=rule.destination_account_id,
+            destination_account_name=(
+                rule.destination_account.name
+                if rule.destination_account is not None
+                else None
+            ),
+            category_id=rule.category_id,
+            category_name=(rule.category.name if rule.category is not None else None),
+            frequency=RecurrenceFrequency(rule.frequency),
+            interval=rule.interval,
+            start_date=rule.start_date,
+            end_date=rule.end_date,
+            next_run_date=rule.next_run_date,
+            is_active=rule.is_active,
+            created_at=rule.created_at,
+            updated_at=rule.updated_at,
+        )
+        for rule in recurring_models
+    ]
+
     transactions: list[TransactionResponse] = list_transactions(
         db,
         user=user,
@@ -255,6 +301,7 @@ def export_full_user_data(
         accounts=accounts,
         categories=categories,
         budgets=budgets,
+        recurring_rules=recurring_rules,
         transactions=transactions,
         journal_entries=journal_entries,
     )

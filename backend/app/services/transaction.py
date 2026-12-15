@@ -611,3 +611,34 @@ def delete_transaction(
     )
     reverse_journal_entry(db, user_id=user.id, entry=original)
     db.commit()
+
+
+def stage_manual_transaction(
+    db: Session,
+    *,
+    user: User,
+    payload: TransactionPayload,
+    supersedes_entry_id: uuid.UUID | None = None,
+) -> JournalEntry:
+    """Validate and stage a manual transaction inside the caller's DB transaction."""
+    return _stage_manual_transaction(
+        db,
+        user=user,
+        payload=payload,
+        supersedes_entry_id=supersedes_entry_id,
+    )
+
+
+def load_transaction_response(
+    db: Session,
+    *,
+    user_id: uuid.UUID,
+    entry_id: uuid.UUID,
+) -> TransactionResponse:
+    """Hydrate a journal entry and serialize it as TransactionResponse."""
+    hydrated: JournalEntry = _load_hydrated_entry(
+        db,
+        user_id=user_id,
+        entry_id=entry_id,
+    )
+    return _to_transaction_response(hydrated)
