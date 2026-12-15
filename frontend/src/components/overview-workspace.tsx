@@ -12,12 +12,21 @@ import {
   ErrorState,
   LoadingState,
 } from "@/components/ui/state-primitives";
-import { ApiClientError, getDashboardSummary } from "@/lib/api";
+import {
+  ApiClientError,
+  getDashboardSummary,
+  processDueRecurringRules,
+} from "@/lib/api";
 import type {
   AccountResponse,
   AccountType,
+  BudgetItemResponse,
+  BudgetStatus,
   CategorySpendingItem,
   DashboardSummaryResponse,
+  GoalStatus,
+  ProcessDueResponse,
+  SavingsGoalResponse,
   TransactionResponse,
   UserResponse,
 } from "@/lib/api";
@@ -43,6 +52,25 @@ const ACCOUNT_TYPE_LABELS: Readonly<Record<AccountType, string>> = {
   bank: "Bank",
   credit_card: "Credit card",
 };
+
+const BUDGET_PROGRESS_STYLES: Readonly<Record<BudgetStatus, string>> = {
+  on_track: "bg-emerald-600 dark:bg-emerald-500",
+  warning: "bg-amber-500 dark:bg-amber-400",
+  over_budget: "bg-red-600 dark:bg-red-500",
+};
+
+const GOAL_PROGRESS_STYLES: Readonly<Record<GoalStatus, string>> = {
+  in_progress: "bg-indigo-600 dark:bg-indigo-400",
+  completed: "bg-emerald-600 dark:bg-emerald-500",
+};
+
+function getProgressBarWidth(percentValue: string): number {
+  const parsed: number = Number.parseFloat(percentValue);
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    return 0;
+  }
+  return Math.min(parsed, 100);
+}
 
 function isAbortError(error: unknown): boolean {
   return error instanceof Error && error.name === "AbortError";
@@ -78,6 +106,12 @@ function AuthenticatedDashboard({
   const [summary, setSummary] = useState<DashboardSummaryResponse | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [loadError, setLoadError] = useState<ApiErrorBanner | null>(null);
+
+  const [isProcessingDue, setIsProcessingDue] = useState<boolean>(false);
+  const [recurringNotice, setRecurringNotice] = useState<string | null>(null);
+  const [recurringError, setRecurringError] = useState<ApiErrorBanner | null>(
+    null,
+  );
 
   const controllerRef = useRef<AbortController | null>(null);
 
@@ -127,7 +161,33 @@ function AuthenticatedDashboard({
     }
     setIsLoading(true);
     setLoadError(null);
+    setRecurringNotice(null);
+    setRecurringError(null);
     setSelectedMonth(nextMonth);
+  }
+
+  async function handleProcessDue(): Promise<void> {
+    setRecurringError(null);
+    setRecurringNotice(null);
+    setIsProcessingDue(true);
+
+    try {
+      const result: ProcessDueResponse = await processDueRecurringRules();
+      const failureNote: string =
+        result.failed_rules.length > 0
+          ? ` (${result.failed_rules.length} failed — check Recurring page)`
+          : "";
+      setRecurringNotice(
+        `Posted ${result.posted_count} due recurring transaction(s)${failureNote}.`,
+      );
+      reloadSummary();
+    } catch (error: unknown) {
+      setRecurringError(
+        toBannerError(error, "Unable to post due recurring transactions."),
+      );
+    } finally {
+      setIsProcessingDue(false);
+    }
   }
 
   const greetingName: string = user.display_name ?? user.email;
@@ -159,6 +219,18 @@ function AuthenticatedDashboard({
             className="rounded-md bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-200"
           >
             Add transaction
+          </Link>
+          <Link
+            href="/budgets"
+            className="rounded-md border border-neutral-300 bg-white px-3 py-1.5 text-xs font-medium text-neutral-800 transition-colors hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800"
+          >
+            Budgets
+          </Link>
+          <Link
+            href="/goals"
+            className="rounded-md border border-neutral-300 bg-white px-3 py-1.5 text-xs font-medium text-neutral-800 transition-colors hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800"
+          >
+            Goals
           </Link>
           <Link
             href="/accounts"
@@ -238,6 +310,55 @@ function AuthenticatedDashboard({
         />
       ) : summary !== null ? (
         <>
+          {recurringError !== null && (
+            <ErrorState
+              title="Recurring processing failed"
+              code={recurringError.code}
+              status={recurringError.status}
+              message={recurringError.message}
+            />
+          )}
+
+          {recurringNotice !== null && (
+            <div
+              role="status"
+              className="rounded-md border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300"
+            >
+              {recurringNotice}
+            </div>
+          )}
+
+          {summary.due_recurring_count > 0 && (
+            <section
+              aria-label="Due recurring transactions"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50/80 px-4 py-3 dark:border-amber-900/60 dark:bg-amber-950/30"
+            >
+              <p className="text-xs font-medium text-amber-900 dark:text-amber-200">
+                {summary.due_recurring_count === 1
+                  ? "1 recurring rule has an occurrence due."
+                  : `${summary.due_recurring_count} recurring rules have occurrences due.`}
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={isProcessingDue}
+                  onClick={(): void => {
+                    void handleProcessDue();
+                  }}
+                  className="rounded-md bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-200"
+                >
+                  {isProcessingDue ? "Posting..." : "Post due now"}
+                </button>
+                <Link
+                  href="/recurring"
+                  className="rounded-md border border-amber-300 bg-white px-3 py-1.5 text-xs font-medium text-amber-900 transition-colors hover:bg-amber-100 dark:border-amber-800 dark:bg-neutral-900 dark:text-amber-200 dark:hover:bg-amber-950/60"
+                >
+                  Review rules
+                </Link>
+              </div>
+            </section>
+          )}
+
           {/* KPI Summary Cards */}
           <section
             aria-label="Monthly financial metrics"
@@ -450,6 +571,237 @@ function AuthenticatedDashboard({
             </section>
           </div>
 
+          {/* Monthly Budgets Summary */}
+          <section
+            aria-label="Monthly budgets progress"
+            className="rounded-lg border border-neutral-200 bg-white p-5 dark:border-neutral-800 dark:bg-neutral-900"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">
+                  Monthly budgets
+                </h2>
+                {summary.budget_summary.over_budget_count > 0 && (
+                  <span className="rounded bg-red-100 px-2 py-0.5 text-[11px] font-medium text-red-700 dark:bg-red-950/60 dark:text-red-300">
+                    {summary.budget_summary.over_budget_count} over limit
+                  </span>
+                )}
+              </div>
+              <Link
+                href="/budgets"
+                className="text-xs font-medium text-neutral-600 underline hover:no-underline dark:text-neutral-400"
+              >
+                Manage budgets
+              </Link>
+            </div>
+
+            {summary.budget_summary.items.length === 0 ? (
+              <div className="mt-4">
+                <EmptyState
+                  title={`No budgets for ${monthLabel}`}
+                  description="Set monthly spending limits on your expense categories to monitor progress here."
+                  action={
+                    <Link
+                      href="/budgets"
+                      className="rounded-md bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-200"
+                    >
+                      Set up budgets
+                    </Link>
+                  }
+                />
+              </div>
+            ) : (
+              <div className="mt-4 space-y-4">
+                <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
+                  <span className="text-neutral-600 dark:text-neutral-400">
+                    Spent{" "}
+                    <span className="font-mono font-semibold text-neutral-900 dark:text-neutral-100">
+                      {formatMoneyDisplay(
+                        summary.budget_summary.total_spent,
+                        summary.currency,
+                      )}
+                    </span>{" "}
+                    of{" "}
+                    <span className="font-mono font-semibold text-neutral-900 dark:text-neutral-100">
+                      {formatMoneyDisplay(
+                        summary.budget_summary.total_budgeted,
+                        summary.currency,
+                      )}
+                    </span>{" "}
+                    ({summary.budget_summary.percent_used}%)
+                  </span>
+                  <span
+                    className={`font-mono font-medium ${
+                      isNegativeAmount(summary.budget_summary.total_remaining)
+                        ? "text-red-700 dark:text-red-400"
+                        : "text-emerald-700 dark:text-emerald-400"
+                    }`}
+                  >
+                    {formatMoneyDisplay(
+                      summary.budget_summary.total_remaining,
+                      summary.currency,
+                    )}{" "}
+                    remaining
+                  </span>
+                </div>
+
+                <ul className="grid gap-3 sm:grid-cols-2">
+                  {summary.budget_summary.items.map(
+                    (item: BudgetItemResponse): ReactElement => {
+                      const barWidth: number = getProgressBarWidth(
+                        item.percent_used,
+                      );
+                      return (
+                        <li
+                          key={item.id}
+                          className="rounded-md border border-neutral-200/80 bg-neutral-50/70 p-3 dark:border-neutral-800 dark:bg-neutral-950/50"
+                        >
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <span className="truncate font-medium text-neutral-900 dark:text-neutral-100">
+                              {item.category_name}
+                            </span>
+                            <span className="whitespace-nowrap font-mono text-neutral-600 dark:text-neutral-400">
+                              {formatMoneyDisplay(
+                                item.spent_amount,
+                                item.currency,
+                              )}{" "}
+                              /{" "}
+                              {formatMoneyDisplay(
+                                item.limit_amount,
+                                item.currency,
+                              )}
+                            </span>
+                          </div>
+                          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-neutral-200 dark:bg-neutral-800">
+                            <div
+                              className={`h-full rounded-full ${BUDGET_PROGRESS_STYLES[item.status]}`}
+                              style={{ width: `${barWidth}%` }}
+                            />
+                          </div>
+                        </li>
+                      );
+                    },
+                  )}
+                </ul>
+              </div>
+            )}
+          </section>
+
+          {/* Savings Goals Summary */}
+          <section
+            aria-label="Savings goals progress"
+            className="rounded-lg border border-neutral-200 bg-white p-5 dark:border-neutral-800 dark:bg-neutral-900"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">
+                  Savings goals
+                </h2>
+                {summary.goals_summary.completed_count > 0 && (
+                  <span className="rounded bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                    {summary.goals_summary.completed_count} completed
+                  </span>
+                )}
+              </div>
+              <Link
+                href="/goals"
+                className="text-xs font-medium text-neutral-600 underline hover:no-underline dark:text-neutral-400"
+              >
+                Manage goals
+              </Link>
+            </div>
+
+            {summary.goals_summary.items.length === 0 ? (
+              <div className="mt-4">
+                <EmptyState
+                  title="No active savings goals"
+                  description="Set up savings targets to track progress toward your financial milestones here."
+                  action={
+                    <Link
+                      href="/goals"
+                      className="rounded-md bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-200"
+                    >
+                      Create a goal
+                    </Link>
+                  }
+                />
+              </div>
+            ) : (
+              <div className="mt-4 space-y-4">
+                <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
+                  <span className="text-neutral-600 dark:text-neutral-400">
+                    Saved{" "}
+                    <span className="font-mono font-semibold text-neutral-900 dark:text-neutral-100">
+                      {formatMoneyDisplay(
+                        summary.goals_summary.total_saved,
+                        summary.currency,
+                      )}
+                    </span>{" "}
+                    of{" "}
+                    <span className="font-mono font-semibold text-neutral-900 dark:text-neutral-100">
+                      {formatMoneyDisplay(
+                        summary.goals_summary.total_target,
+                        summary.currency,
+                      )}
+                    </span>{" "}
+                    ({summary.goals_summary.percent_complete}%)
+                  </span>
+                  <span className="font-mono font-medium text-neutral-600 dark:text-neutral-400">
+                    {formatMoneyDisplay(
+                      summary.goals_summary.total_remaining,
+                      summary.currency,
+                    )}{" "}
+                    remaining
+                  </span>
+                </div>
+
+                <ul className="grid gap-3 sm:grid-cols-2">
+                  {summary.goals_summary.items.map(
+                    (goal: SavingsGoalResponse): ReactElement => {
+                      const barWidth: number = getProgressBarWidth(
+                        goal.percent_complete,
+                      );
+                      return (
+                        <li
+                          key={goal.id}
+                          className="rounded-md border border-neutral-200/80 bg-neutral-50/70 p-3 dark:border-neutral-800 dark:bg-neutral-950/50"
+                        >
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <span className="truncate font-medium text-neutral-900 dark:text-neutral-100">
+                              {goal.name}
+                            </span>
+                            <span className="whitespace-nowrap font-mono text-neutral-600 dark:text-neutral-400">
+                              {formatMoneyDisplay(
+                                goal.current_amount,
+                                goal.currency,
+                              )}{" "}
+                              /{" "}
+                              {formatMoneyDisplay(
+                                goal.target_amount,
+                                goal.currency,
+                              )}
+                            </span>
+                          </div>
+                          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-neutral-200 dark:bg-neutral-800">
+                            <div
+                              className={`h-full rounded-full ${GOAL_PROGRESS_STYLES[goal.status]}`}
+                              style={{ width: `${barWidth}%` }}
+                            />
+                          </div>
+                          {goal.target_date !== null && (
+                            <p className="mt-1.5 text-[11px] text-neutral-500 dark:text-neutral-400">
+                              Target: {goal.target_date}
+                            </p>
+                          )}
+                        </li>
+                      );
+                    },
+                  )}
+                </ul>
+              </div>
+            )}
+          </section>
+
           {/* Recent Transactions */}
           <section
             aria-label="Recent transactions"
@@ -525,7 +877,16 @@ function AuthenticatedDashboard({
                                 : tx.account_name}
                             </td>
                             <td className="whitespace-nowrap py-2.5 pr-4 text-xs">
-                              {tx.category_name !== null ? (
+                              {tx.is_split ? (
+                                <span
+                                  title={tx.splits
+                                    .map((s) => s.category_name)
+                                    .join(", ")}
+                                  className="rounded bg-indigo-50 px-2 py-0.5 font-medium text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300"
+                                >
+                                  Split ({tx.splits.length})
+                                </span>
+                              ) : tx.category_name !== null ? (
                                 <span className="rounded bg-neutral-100 px-2 py-0.5 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
                                   {tx.category_name}
                                 </span>

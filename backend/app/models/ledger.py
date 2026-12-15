@@ -13,11 +13,13 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Numeric,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
     Uuid,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -26,6 +28,7 @@ from app.db.base import Base
 if TYPE_CHECKING:
     from app.models.account import Account
     from app.models.category import Category
+    from app.models.recurring import RecurringOccurrence
     from app.models.user import User
 
 
@@ -48,13 +51,6 @@ class JournalEntry(Base):
         CheckConstraint(
             "length(btrim(description)) > 0",
             name="description_non_blank",
-        ),
-        CheckConstraint(
-            "(entry_type IN ('income', 'expense') AND category_id IS NOT NULL) "
-            "OR (entry_type IN ('opening_balance', 'transfer') "
-            "AND category_id IS NULL) "
-            "OR (entry_type = 'reversal')",
-            name="category_matches_entry_type",
         ),
         CheckConstraint(
             "(entry_type = 'reversal' AND reverses_entry_id IS NOT NULL) "
@@ -98,16 +94,6 @@ class JournalEntry(Base):
     )
     entry_type: Mapped[str] = mapped_column(String(20), nullable=False)
     transaction_date: Mapped[date] = mapped_column(Date, nullable=False)
-    category_id: Mapped[uuid.UUID | None] = mapped_column(
-        Uuid(as_uuid=True),
-        ForeignKey(
-            "categories.id",
-            deferrable=True,
-            initially="DEFERRED",
-        ),
-        nullable=True,
-        index=True,
-    )
     description: Mapped[str] = mapped_column(String(200), nullable=False)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     reverses_entry_id: Mapped[uuid.UUID | None] = mapped_column(
@@ -135,7 +121,6 @@ class JournalEntry(Base):
     )
 
     user: Mapped[User] = relationship(back_populates="journal_entries")
-    category: Mapped[Category | None] = relationship(back_populates="journal_entries")
     lines: Mapped[list[JournalLine]] = relationship(
         back_populates="entry",
         cascade="all, delete-orphan",
@@ -149,6 +134,10 @@ class JournalEntry(Base):
         foreign_keys=[supersedes_entry_id],
         remote_side=[id],
     )
+    recurring_occurrences: Mapped[list[RecurringOccurrence]] = relationship(
+        back_populates="journal_entry",
+        passive_deletes="all",
+    )
 
 
 class JournalLine(Base):
@@ -156,6 +145,11 @@ class JournalLine(Base):
     __table_args__: tuple[CheckConstraint | Index, ...] = (
         CheckConstraint("currency ~ '^[A-Z]{3}$'", name="currency_iso_format"),
         CheckConstraint("amount <> 0", name="amount_nonzero"),
+        CheckConstraint(
+            "memo IS NULL OR length(btrim(memo)) > 0",
+            name="memo_non_blank",
+        ),
+        CheckConstraint("line_order >= 0", name="line_order_non_negative"),
         Index("ix_journal_lines_account_id_currency", "account_id", "currency"),
     )
 
@@ -180,8 +174,25 @@ class JournalLine(Base):
         nullable=False,
         index=True,
     )
+    category_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey(
+            "categories.id",
+            deferrable=True,
+            initially="DEFERRED",
+        ),
+        nullable=True,
+        index=True,
+    )
     currency: Mapped[str] = mapped_column(String(3), nullable=False)
     amount: Mapped[Decimal] = mapped_column(Numeric(19, 4), nullable=False)
+    memo: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    line_order: Mapped[int] = mapped_column(
+        SmallInteger,
+        nullable=False,
+        default=0,
+        server_default=text("0"),
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
@@ -190,3 +201,4 @@ class JournalLine(Base):
 
     entry: Mapped[JournalEntry] = relationship(back_populates="lines")
     account: Mapped[Account] = relationship(back_populates="journal_lines")
+    category: Mapped[Category | None] = relationship(back_populates="journal_lines")

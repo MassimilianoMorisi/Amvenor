@@ -6,15 +6,19 @@ AMVENOR is a personal financial platform designed as an **All-in-One Financial O
 
 - [Project Blueprint](./docs/blueprint.md)
 - [Architecture Decision Records (ADRs)](./docs/adr/)
+- [Changelog](./CHANGELOG.md)
 
-## MVP Features (`v0.1.0`)
+## Features (`v0.2.0`)
 
 - **Authentication & Onboarding:** Email/password registration and login (Argon2id + database-backed `HttpOnly` sessions + per-session CSRF protection), profile management, and single base-currency selection locked once financial records exist.
 - **Accounts:** Cash, bank, and credit card accounts with opening balances, archiving, and ledger-derived balances.
 - **Categories:** Pre-populated default categories plus custom two-level categories (`Category` → optional `Subcategory`) for income and expenses.
-- **Transactions & Double-Entry Ledger:** Manual income, expenses, and account-to-account transfers backed by an immutable double-entry ledger (edits and deletions post automatic reversals without mutating historical entries) using exact decimal precision (`NUMERIC(19, 4)` / Python `Decimal`).
-- **Monthly Dashboard:** Month-by-month income, expenses, net cashflow, total balance, active account balances, expense breakdown by category, and recent transactions (automatically excluding opening balances and transfers from monthly income/expense totals).
-- **Data Export:** Filterable RFC 4180 CSV export for active transactions (with formula-injection protection) and full structured JSON export including profile, accounts, categories, transactions, and immutable journal audit entries.
+- **Transactions, Splits & Double-Entry Ledger:** Manual income, expenses, multi-category split transactions (2–50 allocations with per-split memos), and account-to-account transfers backed by an immutable double-entry ledger (edits and deletions post automatic reversals without mutating historical entries) using exact decimal precision (`NUMERIC(19, 4)` / Python `Decimal`).
+- **Monthly Budgets:** Category spending limits per `YYYY-MM` month with automatic parent-category rollup across subcategories (without double-counting monthly totals), 80% warning and over-budget indicators, and one-click copy from the previous month.
+- **Recurring Transactions:** Daily, weekly, monthly, and yearly templates for income, expenses, and transfers with anchored month-end/leap-year date clamping and explicit, idempotent PostgreSQL-backed execution (`process-due`, `post-next`, `skip-next`) without Redis or background workers.
+- **Savings Goals:** Dedicated savings targets with optional target dates and linked accounts, derived progress totals (`SUM(contributions)`), deposit/withdrawal history, and negative-balance protection—kept cleanly separate from ledger cashflow and expenses.
+- **Monthly Dashboard:** Month-by-month income, expenses, net cashflow, total balance, active account balances, expense breakdown by category, monthly budgets progress, savings goals progress, interactive due-recurring banner, and recent transactions (automatically excluding opening balances and transfers from monthly income/expense totals).
+- **Data Export:** Filterable 13-column RFC 4180 CSV export for active transactions (emitting one row per split allocation with formula-injection protection) and full structured JSON export (`schema_version` `1.4`) including profile, accounts, categories, budgets, recurring rules, savings goals with contributions, transactions, and immutable journal audit entries.
 - **Responsive UI:** Desktop and mobile navigation shell, light and dark themes, and consistent loading, empty, error, and validation states.
 
 ## Tech Stack
@@ -27,18 +31,19 @@ AMVENOR is a personal financial platform designed as an **All-in-One Financial O
 
 ```text
 amvenor/
+├── CHANGELOG.md        # Release history (Keep a Changelog / SemVer)
 ├── compose.yaml        # Local PostgreSQL service
 ├── .env.example        # Environment variable template
 ├── backend/
 │   ├── alembic/        # Alembic migration environment and versioned scripts
 │   ├── alembic.ini     # Alembic CLI configuration (URL loaded from Settings)
-│   ├── app/            # FastAPI app (auth, accounts, categories, ledger, dashboard, export)
+│   ├── app/            # FastAPI app (auth, accounts, categories, ledger, budgets, recurring, goals, dashboard, export)
 │   ├── tests/          # Automated pytest unit and PostgreSQL integration suite
 │   ├── pyproject.toml  # Python dependencies and Ruff/mypy/pytest configuration
 │   └── uv.lock         # Locked dependency tree
 ├── frontend/
 │   ├── src/
-│   │   ├── app/        # Next.js App Router pages (overview, auth, accounts, categories, transactions, export, profile)
+│   │   ├── app/        # Next.js App Router pages (overview, auth, accounts, categories, transactions, recurring, budgets, goals, export, profile)
 │   │   ├── components/ # Auth provider/guards, responsive shell, dashboard workspace, UI state primitives
 │   │   └── lib/        # Typed same-origin /api client, currencies, string-based money helpers
 │   ├── next.config.ts  # Next.js configuration and development /api rewrite
@@ -46,7 +51,7 @@ amvenor/
 │   └── tsconfig.json   # Strict TypeScript compiler configuration
 └── docs/
     ├── blueprint.md    # Product scope, architecture, and risks
-    └── adr/            # Architecture Decision Records (ADR-0001 through ADR-0005)
+    └── adr/            # Architecture Decision Records (ADR-0001 through ADR-0007)
 ```
 
 ## Prerequisites
@@ -171,5 +176,5 @@ npm run build
 
 - **`main`** holds stable releases only; never commit directly to it after initial setup.
 - **`develop`** is the integration branch.
-- Create short-lived branches from `develop` (`feature/*`, `fix/*`, `refactor/*`, `docs/*`) and merge back when done.
+- Create short-lived branches from `develop` (`feature/*`, `fix/*`, `refactor/*`, `docs/*`, `release/*`) and merge back when done.
 - Follow [Conventional Commits](https://www.conventionalcommits.org/) in English (`<type>(<scope>): <description>`), e.g. `feat(transactions): implement transaction creation`.

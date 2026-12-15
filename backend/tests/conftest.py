@@ -115,7 +115,9 @@ def clean_integration_db(
     migrated_integration_engine: Engine,
 ) -> Iterator[Engine]:
     truncate_sql: str = (
-        "TRUNCATE TABLE journal_lines, journal_entries, categories, accounts, "
+        "TRUNCATE TABLE savings_goal_contributions, savings_goals, "
+        "recurring_occurrences, recurring_rules, budgets, "
+        "journal_lines, journal_entries, categories, accounts, "
         "user_sessions, users RESTART IDENTITY CASCADE"
     )
     with migrated_integration_engine.begin() as connection:

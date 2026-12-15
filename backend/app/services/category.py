@@ -6,8 +6,10 @@ from sqlalchemy.orm import Session
 from sqlalchemy.sql import Select
 
 from app.core.errors import AppError
+from app.models.budget import Budget
 from app.models.category import Category, CategoryKind
-from app.models.ledger import JournalEntry
+from app.models.ledger import JournalLine
+from app.models.recurring import RecurringRule
 from app.models.user import User
 from app.schemas.category import CreateCategoryRequest, UpdateCategoryRequest
 
@@ -261,15 +263,43 @@ def delete_category(
             ),
         )
 
-    has_entries_stmt: Select[uuid.UUID] = (
-        select(JournalEntry.id).where(JournalEntry.category_id == category.id).limit(1)
+    has_lines_stmt: Select[uuid.UUID] = (
+        select(JournalLine.id).where(JournalLine.category_id == category.id).limit(1)
     )
-    if db.scalar(has_entries_stmt) is not None:
+    if db.scalar(has_lines_stmt) is not None:
         raise AppError(
             status_code=HTTPStatus.CONFLICT,
             code="category_in_use",
             message=(
                 "Categories referenced by transactions cannot be deleted; "
+                "archive them instead."
+            ),
+        )
+
+    has_budgets_stmt: Select[uuid.UUID] = (
+        select(Budget.id).where(Budget.category_id == category.id).limit(1)
+    )
+    if db.scalar(has_budgets_stmt) is not None:
+        raise AppError(
+            status_code=HTTPStatus.CONFLICT,
+            code="category_in_use",
+            message=(
+                "Categories referenced by budgets cannot be deleted; "
+                "archive them instead."
+            ),
+        )
+
+    has_recurring_stmt: Select[uuid.UUID] = (
+        select(RecurringRule.id)
+        .where(RecurringRule.category_id == category.id)
+        .limit(1)
+    )
+    if db.scalar(has_recurring_stmt) is not None:
+        raise AppError(
+            status_code=HTTPStatus.CONFLICT,
+            code="category_in_use",
+            message=(
+                "Categories referenced by recurring rules cannot be deleted; "
                 "archive them instead."
             ),
         )

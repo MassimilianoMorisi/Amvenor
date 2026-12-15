@@ -190,6 +190,8 @@ def test_csv_export_filters_reversals_and_sanitizes_formula_injection(
         assert rows[0]["account_name"] == "Checking"
         assert rows[0]["destination_account_name"] == "'=Card"
         assert rows[0]["category_name"] == ""
+        assert rows[0]["is_split"] == "false"
+        assert rows[0]["split_memo"] == ""
 
         assert rows[1]["transaction_type"] == "expense"
         assert rows[1]["amount"] == "45.50"
@@ -197,6 +199,8 @@ def test_csv_export_filters_reversals_and_sanitizes_formula_injection(
         assert rows[1]["notes"] == "'+cmd|' /C calc'!A0"
         assert rows[1]["account_name"] == "'=Card"
         assert rows[1]["category_name"] == "Groceries"
+        assert rows[1]["is_split"] == "false"
+        assert rows[1]["split_memo"] == ""
 
         filtered_res: Response = client.get(
             f"/api/v1/export/transactions.csv?category_id={food_parent_id}",
@@ -313,13 +317,16 @@ def test_json_export_contains_complete_data_without_secrets_and_isolates_users(
         assert STRONG_PASSWORD not in raw_text_a
 
         data_a: dict[str, Any] = json.loads(raw_text_a)
-        assert data_a["schema_version"] == "1.0"
+        assert data_a["schema_version"] == "1.4"
         assert data_a["user"]["email"] == "export-a@example.com"
         assert data_a["user"]["base_currency"] == "EUR"
         assert len(data_a["accounts"]) == 1
         assert data_a["accounts"][0]["is_archived"] is True
         assert data_a["accounts"][0]["balance"] == "470.00"
         assert len(data_a["categories"]) > 0
+        assert data_a["budgets"] == []
+        assert data_a["recurring_rules"] == []
+        assert data_a["savings_goals"] == []
         assert len(data_a["transactions"]) == 1
         assert data_a["transactions"][0]["description"] == "Updated lunch"
         assert len(data_a["journal_entries"]) == 4
@@ -333,6 +340,9 @@ def test_json_export_contains_complete_data_without_secrets_and_isolates_users(
         )
         assert data_b["user"]["email"] == "export-b@example.com"
         assert data_b["accounts"] == []
+        assert data_b["budgets"] == []
+        assert data_b["recurring_rules"] == []
+        assert data_b["savings_goals"] == []
         assert data_b["transactions"] == []
         assert data_b["journal_entries"] == []
 
@@ -342,3 +352,110 @@ def test_json_export_contains_complete_data_without_secrets_and_isolates_users(
             ),
         )
         assert csv_b_rows == []
+
+
+def test_exports_handle_split_transactions_and_category_filtering(
+    integration_settings: Settings,
+    clean_integration_db: Engine,
+) -> None:
+    app: FastAPI = create_app(integration_settings)
+
+    with TestClient(app) as client:
+        headers: dict[str, str] = _setup_user(
+            client,
+            settings=integration_settings,
+            email="export-split@example.com",
+        )
+
+        bank_id: str = client.post(
+            "/api/v1/accounts",
+            headers=headers,
+            json={
+                "name": "Checking",
+                "account_type": "bank",
+                "opening_balance": "500.00",
+                "opening_balance_date": "2026-12-01",
+            },
+        ).json()["id"]
+
+        categories: list[dict[str, Any]] = client.get("/api/v1/categories").json()
+        food_parent_id: str = next(
+            c["id"]
+            for c in categories
+            if c["name"] == "Food & Dining" and c["parent_id"] is None
+        )
+        groceries_id: str = next(
+            c["id"] for c in categories if c["name"] == "Groceries"
+        )
+        home_goods_id: str = next(
+            c["id"] for c in categories if c["name"] == "Home Goods"
+        )
+
+        tx_id: str = client.post(
+            "/api/v1/transactions",
+            headers=headers,
+            json={
+                "transaction_type": "expense",
+                "transaction_date": "2026-12-09",
+                "amount": "110.00",
+                "description": "Big store",
+                "account_id": bank_id,
+                "splits": [
+                    {
+                        "category_id": groceries_id,
+                        "amount": "70.00",
+                        "memo": "=1+1 food",
+                    },
+                    {
+                        "category_id": home_goods_id,
+                        "amount": "40.00",
+                        "memo": "Towels",
+                    },
+                ],
+            },
+        ).json()["id"]
+
+        csv_rows: list[dict[str, str]] = list(
+            csv.DictReader(
+                io.StringIO(client.get("/api/v1/export/transactions.csv").text),
+            ),
+        )
+        assert len(csv_rows) == 2
+        assert all(row["id"] == tx_id for row in csv_rows)
+        assert all(row["is_split"] == "true" for row in csv_rows)
+        assert csv_rows[0]["category_name"] == "Groceries"
+        assert csv_rows[0]["amount"] == "70.00"
+        assert csv_rows[0]["split_memo"] == "'=1+1 food"
+        assert csv_rows[1]["category_name"] == "Home Goods"
+        assert csv_rows[1]["amount"] == "40.00"
+        assert csv_rows[1]["split_memo"] == "Towels"
+
+        filtered_csv: list[dict[str, str]] = list(
+            csv.DictReader(
+                io.StringIO(
+                    client.get(
+                        f"/api/v1/export/transactions.csv?category_id={food_parent_id}",
+                    ).text,
+                ),
+            ),
+        )
+        assert len(filtered_csv) == 1
+        assert filtered_csv[0]["category_name"] == "Groceries"
+        assert filtered_csv[0]["amount"] == "70.00"
+
+        export_json: dict[str, Any] = json.loads(
+            client.get("/api/v1/export/data.json").text,
+        )
+        assert export_json["schema_version"] == "1.4"
+        assert export_json["transactions"][0]["is_split"] is True
+        assert len(export_json["transactions"][0]["splits"]) == 2
+        expense_entry: dict[str, Any] = next(
+            e for e in export_json["journal_entries"] if e["entry_type"] == "expense"
+        )
+        assert "category_id" not in expense_entry
+        assert [line["line_order"] for line in expense_entry["lines"]] == [0, 1, 2]
+        assert expense_entry["lines"][0]["category_id"] is None
+        assert expense_entry["lines"][1]["category_name"] == "Groceries"
+        assert expense_entry["lines"][1]["memo"] == "=1+1 food"
+        assert expense_entry["lines"][2]["category_name"] == "Home Goods"
+        assert expense_entry["lines"][2]["memo"] == "Towels"

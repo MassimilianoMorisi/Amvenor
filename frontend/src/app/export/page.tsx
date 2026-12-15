@@ -236,9 +236,10 @@ function ExportWorkspace({ user }: ExportWorkspaceProps): ReactElement {
           </h2>
           <p className="mt-1 text-xs text-neutral-600 dark:text-neutral-400">
             Export active income, expense, and transfer transactions as RFC 4180
-            CSV ready for spreadsheets. Reversed entries and opening balances
-            are excluded, and text fields are protected against spreadsheet
-            formula injection.
+            CSV ready for spreadsheets. Split transactions emit one row per
+            split allocation so category totals stay exact. Reversed entries and
+            opening balances are excluded, and text fields are protected against
+            spreadsheet formula injection.
           </p>
         </div>
 
@@ -430,10 +431,11 @@ function ExportWorkspace({ user }: ExportWorkspaceProps): ReactElement {
           </h2>
           <p className="mt-1 text-xs text-neutral-600 dark:text-neutral-400">
             Download a complete structured snapshot of your profile, active and
-            archived accounts with derived balances, categories, active
-            transactions, and the full immutable double-entry ledger (including
-            opening balances and reversals). Password hashes and session tokens
-            are never included.
+            archived accounts with derived balances, categories, monthly
+            budgets, recurring rules, savings goals, active transactions, and
+            the full immutable double-entry ledger (including opening balances
+            and reversals). Password hashes and session tokens are never
+            included.
           </p>
         </div>
 

@@ -111,6 +111,20 @@ export interface UpdateCategoryPayload {
 
 export type TransactionType = "income" | "expense" | "transfer";
 
+export interface TransactionSplitInput {
+  readonly category_id: string;
+  readonly amount: string;
+  readonly memo?: string | null;
+}
+
+export interface TransactionSplitResponse {
+  readonly id: string;
+  readonly category_id: string;
+  readonly category_name: string;
+  readonly amount: string;
+  readonly memo: string | null;
+}
+
 export interface TransactionPayload {
   readonly transaction_type: TransactionType;
   readonly transaction_date: string;
@@ -120,6 +134,7 @@ export interface TransactionPayload {
   readonly account_id: string;
   readonly destination_account_id?: string | null;
   readonly category_id?: string | null;
+  readonly splits?: readonly TransactionSplitInput[] | null;
 }
 
 export interface TransactionResponse {
@@ -136,6 +151,8 @@ export interface TransactionResponse {
   readonly destination_account_name: string | null;
   readonly category_id: string | null;
   readonly category_name: string | null;
+  readonly is_split: boolean;
+  readonly splits: readonly TransactionSplitResponse[];
   readonly supersedes_entry_id: string | null;
   readonly created_at: string;
 }
@@ -150,11 +167,154 @@ export interface TransactionListFilters {
   readonly offset?: number;
 }
 
+export type BudgetStatus = "on_track" | "warning" | "over_budget";
+
+export interface BudgetItemResponse {
+  readonly id: string;
+  readonly category_id: string;
+  readonly category_name: string;
+  readonly parent_category_id: string | null;
+  readonly parent_category_name: string | null;
+  readonly is_parent_category: boolean;
+  readonly category_is_archived: boolean;
+  readonly month: string;
+  readonly currency: string;
+  readonly limit_amount: string;
+  readonly spent_amount: string;
+  readonly remaining_amount: string;
+  readonly percent_used: string;
+  readonly status: BudgetStatus;
+  readonly created_at: string;
+  readonly updated_at: string;
+}
+
+export interface MonthlyBudgetsResponse {
+  readonly month: string;
+  readonly period_start: string;
+  readonly period_end: string;
+  readonly currency: string;
+  readonly total_budgeted: string;
+  readonly total_spent: string;
+  readonly total_remaining: string;
+  readonly percent_used: string;
+  readonly over_budget_count: number;
+  readonly budgets: readonly BudgetItemResponse[];
+}
+
+export interface CreateBudgetPayload {
+  readonly category_id: string;
+  readonly month: string;
+  readonly amount: string;
+}
+
+export interface UpdateBudgetPayload {
+  readonly amount: string;
+}
+
+export interface CopyPreviousBudgetsPayload {
+  readonly target_month: string;
+}
+
+export interface CopyPreviousBudgetsResponse {
+  readonly source_month: string;
+  readonly target_month: string;
+  readonly created_count: number;
+  readonly skipped_count: number;
+}
+
+export type GoalStatus = "in_progress" | "completed";
+
+export interface GoalContributionResponse {
+  readonly id: string;
+  readonly goal_id: string;
+  readonly contribution_date: string;
+  readonly amount: string;
+  readonly currency: string;
+  readonly note: string | null;
+  readonly created_at: string;
+}
+
+export interface SavingsGoalResponse {
+  readonly id: string;
+  readonly name: string;
+  readonly target_amount: string;
+  readonly current_amount: string;
+  readonly remaining_amount: string;
+  readonly percent_complete: string;
+  readonly status: GoalStatus;
+  readonly currency: string;
+  readonly target_date: string | null;
+  readonly linked_account_id: string | null;
+  readonly linked_account_name: string | null;
+  readonly notes: string | null;
+  readonly is_archived: boolean;
+  readonly contributions_count: number;
+  readonly created_at: string;
+  readonly updated_at: string;
+}
+
+export interface SavingsGoalDetailResponse extends SavingsGoalResponse {
+  readonly contributions: readonly GoalContributionResponse[];
+}
+
+export interface SavingsGoalListResponse {
+  readonly currency: string;
+  readonly total_target: string;
+  readonly total_saved: string;
+  readonly total_remaining: string;
+  readonly percent_complete: string;
+  readonly active_count: number;
+  readonly completed_count: number;
+  readonly goals: readonly SavingsGoalResponse[];
+}
+
+export interface CreateGoalPayload {
+  readonly name: string;
+  readonly target_amount: string;
+  readonly target_date?: string | null;
+  readonly linked_account_id?: string | null;
+  readonly notes?: string | null;
+}
+
+export interface UpdateGoalPayload {
+  readonly name?: string;
+  readonly target_amount?: string;
+  readonly target_date?: string | null;
+  readonly linked_account_id?: string | null;
+  readonly notes?: string | null;
+  readonly is_archived?: boolean;
+}
+
+export interface CreateGoalContributionPayload {
+  readonly amount: string;
+  readonly contribution_date?: string | null;
+  readonly note?: string | null;
+}
+
 export interface CategorySpendingItem {
   readonly category_id: string;
   readonly category_name: string;
   readonly parent_category_name: string | null;
   readonly amount: string;
+}
+
+export interface DashboardBudgetSummary {
+  readonly total_budgeted: string;
+  readonly total_spent: string;
+  readonly total_remaining: string;
+  readonly percent_used: string;
+  readonly over_budget_count: number;
+  readonly items: readonly BudgetItemResponse[];
+}
+
+export interface DashboardGoalsSummary {
+  readonly total_target: string;
+  readonly total_saved: string;
+  readonly total_remaining: string;
+  readonly percent_complete: string;
+  readonly active_count: number;
+  readonly completed_count: number;
+  readonly items: readonly SavingsGoalResponse[];
 }
 
 export interface DashboardSummaryResponse {
@@ -169,6 +329,9 @@ export interface DashboardSummaryResponse {
   readonly accounts: readonly AccountResponse[];
   readonly expense_by_category: readonly CategorySpendingItem[];
   readonly recent_transactions: readonly TransactionResponse[];
+  readonly budget_summary: DashboardBudgetSummary;
+  readonly goals_summary: DashboardGoalsSummary;
+  readonly due_recurring_count: number;
 }
 
 export interface CsvExportFilters {
@@ -177,4 +340,95 @@ export interface CsvExportFilters {
   readonly account_id?: string;
   readonly category_id?: string;
   readonly transaction_type?: TransactionType;
+}
+
+export type RecurrenceFrequency = "daily" | "weekly" | "monthly" | "yearly";
+
+export type RecurringOccurrenceStatus = "posted" | "skipped";
+
+export interface RecurringRuleResponse {
+  readonly id: string;
+  readonly transaction_type: TransactionType;
+  readonly amount: string;
+  readonly currency: string;
+  readonly description: string;
+  readonly notes: string | null;
+  readonly account_id: string;
+  readonly account_name: string;
+  readonly destination_account_id: string | null;
+  readonly destination_account_name: string | null;
+  readonly category_id: string | null;
+  readonly category_name: string | null;
+  readonly frequency: RecurrenceFrequency;
+  readonly interval: number;
+  readonly start_date: string;
+  readonly end_date: string | null;
+  readonly next_run_date: string | null;
+  readonly is_active: boolean;
+  readonly is_due: boolean;
+  readonly occurrences_count: number;
+  readonly last_occurrence_date: string | null;
+  readonly last_occurrence_status: RecurringOccurrenceStatus | null;
+  readonly created_at: string;
+  readonly updated_at: string;
+}
+
+export interface RecurringRuleListResponse {
+  readonly as_of_date: string;
+  readonly due_count: number;
+  readonly rules: readonly RecurringRuleResponse[];
+}
+
+export interface CreateRecurringRulePayload {
+  readonly transaction_type: TransactionType;
+  readonly amount: string;
+  readonly description: string;
+  readonly notes?: string | null;
+  readonly account_id: string;
+  readonly destination_account_id?: string | null;
+  readonly category_id?: string | null;
+  readonly frequency: RecurrenceFrequency;
+  readonly interval?: number;
+  readonly start_date: string;
+  readonly end_date?: string | null;
+}
+
+export interface UpdateRecurringRulePayload {
+  readonly amount?: string;
+  readonly description?: string;
+  readonly notes?: string | null;
+  readonly account_id?: string;
+  readonly destination_account_id?: string | null;
+  readonly category_id?: string | null;
+  readonly frequency?: RecurrenceFrequency;
+  readonly interval?: number;
+  readonly end_date?: string | null;
+  readonly next_run_date?: string | null;
+  readonly is_active?: boolean;
+}
+
+export interface ProcessDuePayload {
+  readonly as_of_date?: string | null;
+}
+
+export interface PostNextOccurrenceResponse {
+  readonly rule: RecurringRuleResponse;
+  readonly transaction: TransactionResponse;
+}
+
+export interface RecurringProcessFailure {
+  readonly rule_id: string;
+  readonly description: string;
+  readonly scheduled_date: string;
+  readonly code: string;
+  readonly message: string;
+}
+
+export interface ProcessDueResponse {
+  readonly as_of_date: string;
+  readonly posted_count: number;
+  readonly skipped_existing_count: number;
+  readonly has_more: boolean;
+  readonly transactions: readonly TransactionResponse[];
+  readonly failed_rules: readonly RecurringProcessFailure[];
 }

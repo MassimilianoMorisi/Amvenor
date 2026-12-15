@@ -14,6 +14,7 @@ from sqlalchemy.sql import Select
 
 from app.core.errors import AppError
 from app.models.account import SYSTEM_ACCOUNT_TYPES, Account, AccountType
+from app.models.category import Category
 from app.models.ledger import JournalEntry, JournalEntryType, JournalLine
 
 SYSTEM_ACCOUNT_NAMES: Final[dict[AccountType, str]] = {
@@ -22,12 +23,19 @@ SYSTEM_ACCOUNT_NAMES: Final[dict[AccountType, str]] = {
     AccountType.EXPENSE: "System Expense",
 }
 
+CATEGORIZABLE_SYSTEM_TYPES: Final[frozenset[AccountType]] = frozenset(
+    {AccountType.INCOME, AccountType.EXPENSE},
+)
+
 
 @dataclass(frozen=True)
 class PostingSpec:
     account_id: uuid.UUID
     currency: str
     amount: Decimal
+    category_id: uuid.UUID | None = None
+    memo: str | None = None
+    line_order: int = 0
 
 
 def get_or_create_system_account(
@@ -78,7 +86,6 @@ def post_journal_entry(
     transaction_date: date,
     description: str,
     notes: str | None,
-    category_id: uuid.UUID | None,
     postings: Sequence[PostingSpec],
     reverses_entry_id: uuid.UUID | None = None,
     supersedes_entry_id: uuid.UUID | None = None,
@@ -102,13 +109,42 @@ def post_journal_entry(
             message="One or more accounts were not found.",
         )
 
+    category_ids: set[uuid.UUID] = {
+        posting.category_id for posting in postings if posting.category_id is not None
+    }
+    if category_ids:
+        categories_stmt: Select[uuid.UUID] = select(Category.id).where(
+            Category.id.in_(category_ids),
+            Category.user_id == user_id,
+        )
+        found_category_ids: set[uuid.UUID] = set(db.scalars(categories_stmt).all())
+        if len(found_category_ids) != len(category_ids):
+            raise AppError(
+                status_code=HTTPStatus.NOT_FOUND,
+                code="category_not_found",
+                message="One or more categories were not found.",
+            )
+
     currency_totals: defaultdict[str, Decimal] = defaultdict(lambda: Decimal("0"))
     for posting in postings:
         if posting.amount == Decimal("0"):
             raise ValueError("Journal line amount must be non-zero.")
+        if posting.line_order < 0:
+            raise ValueError("Journal line order must be non-negative.")
+        if posting.memo is not None and not posting.memo.strip():
+            raise ValueError("Journal line memo must not be blank.")
+
         account: Account = accounts_by_id[posting.account_id]
         if posting.currency != account.currency:
             raise ValueError("Journal line currency must match account currency.")
+
+        account_type: AccountType = AccountType(account.account_type)
+        if posting.category_id is not None and (
+            not account.is_system or account_type not in CATEGORIZABLE_SYSTEM_TYPES
+        ):
+            raise ValueError(
+                "Only system income and expense journal lines may carry a category.",
+            )
         currency_totals[posting.currency] += posting.amount
 
     for currency, total in currency_totals.items():
@@ -121,7 +157,6 @@ def post_journal_entry(
         user_id=user_id,
         entry_type=entry_type,
         transaction_date=transaction_date,
-        category_id=category_id,
         description=description,
         notes=notes,
         reverses_entry_id=reverses_entry_id,
@@ -134,8 +169,11 @@ def post_journal_entry(
         JournalLine(
             entry_id=entry.id,
             account_id=posting.account_id,
+            category_id=posting.category_id,
             currency=posting.currency,
             amount=posting.amount,
+            memo=posting.memo,
+            line_order=posting.line_order,
         )
         for posting in postings
     ]
@@ -176,8 +214,10 @@ def reverse_journal_entry(
             message="This transaction has already been reversed.",
         )
 
-    lines_stmt: Select[JournalLine] = select(JournalLine).where(
-        JournalLine.entry_id == entry.id,
+    lines_stmt: Select[JournalLine] = (
+        select(JournalLine)
+        .where(JournalLine.entry_id == entry.id)
+        .order_by(JournalLine.line_order.asc(), JournalLine.id.asc())
     )
     original_lines: list[JournalLine] = list(db.scalars(lines_stmt).all())
     if len(original_lines) < 2:
@@ -188,6 +228,9 @@ def reverse_journal_entry(
             account_id=line.account_id,
             currency=line.currency,
             amount=-line.amount,
+            category_id=line.category_id,
+            memo=line.memo,
+            line_order=line.line_order,
         )
         for line in original_lines
     ]
@@ -200,7 +243,6 @@ def reverse_journal_entry(
         transaction_date=entry.transaction_date,
         description=reversal_description,
         notes=entry.notes,
-        category_id=entry.category_id,
         postings=reversed_postings,
         reverses_entry_id=entry.id,
     )
