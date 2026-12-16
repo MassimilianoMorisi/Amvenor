@@ -11,6 +11,7 @@ from sqlalchemy.sql import Select
 
 from app.core.money import format_money
 from app.models.account import Account, AccountType
+from app.models.attachment import TransactionAttachment
 from app.models.budget import Budget
 from app.models.category import Category
 from app.models.goal import SavingsGoal, SavingsGoalContribution
@@ -26,6 +27,7 @@ from app.schemas.export import (
     ExportJournalLine,
     ExportRecurringRule,
     ExportSavingsGoal,
+    ExportTransactionAttachment,
     FullDataExportResponse,
 )
 from app.schemas.transaction import TransactionResponse, TransactionType
@@ -293,6 +295,30 @@ def export_full_user_data(
             ),
         )
 
+    attachments_stmt: Select[TransactionAttachment] = (
+        select(TransactionAttachment)
+        .where(TransactionAttachment.user_id == user.id)
+        .order_by(
+            TransactionAttachment.created_at.asc(),
+            TransactionAttachment.id.asc(),
+        )
+    )
+    attachment_models: list[TransactionAttachment] = list(
+        db.scalars(attachments_stmt).all(),
+    )
+    attachments: list[ExportTransactionAttachment] = [
+        ExportTransactionAttachment(
+            id=att.id,
+            journal_entry_id=att.journal_entry_id,
+            original_filename=att.original_filename,
+            content_type=att.content_type,
+            size_bytes=att.size_bytes,
+            sha256_hex=att.sha256_hex,
+            created_at=att.created_at,
+        )
+        for att in attachment_models
+    ]
+
     transactions: list[TransactionResponse] = list_transactions(
         db,
         user=user,
@@ -361,6 +387,7 @@ def export_full_user_data(
         budgets=budgets,
         recurring_rules=recurring_rules,
         savings_goals=savings_goals,
+        attachments=attachments,
         transactions=transactions,
         journal_entries=journal_entries,
     )

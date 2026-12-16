@@ -10,6 +10,7 @@ from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging
 from app.db.session import create_db_engine, create_session_factory
+from app.services.storage import AttachmentStorage, LocalFilesystemStorage
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -18,6 +19,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     engine: Engine = create_db_engine(resolved_settings)
     session_factory: sessionmaker[Session] = create_session_factory(engine)
+    attachment_storage: AttachmentStorage = LocalFilesystemStorage(
+        resolved_settings.attachments_storage_dir,
+    )
 
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
@@ -36,6 +40,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = resolved_settings
     app.state.db_engine = engine
     app.state.session_factory = session_factory
+    app.state.attachment_storage = attachment_storage
 
     register_exception_handlers(app)
     app.include_router(api_v1_router, prefix=resolved_settings.api_v1_prefix)

@@ -33,3 +33,6 @@ Thumbs.db
 *repo_dump*.txt
 *repo_dump*.md
 *.dump.txt
+
+# Local binary attachment storage (dev)
+backend/storage/

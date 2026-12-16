@@ -1,19 +1,22 @@
+import logging
 import uuid
 from datetime import date
 from decimal import Decimal
 from http import HTTPStatus
 from typing import Final
 
-from sqlalchemy import exists, or_, select
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy import delete, exists, or_, select, update
+from sqlalchemy.orm import Session, joinedload, selectinload
 from sqlalchemy.sql import Select
 
 from app.core.errors import AppError, ValidationErrorItem
 from app.core.money import format_money, validate_money_precision
 from app.models.account import Account, AccountType
+from app.models.attachment import TransactionAttachment
 from app.models.category import Category, CategoryKind
 from app.models.ledger import JournalEntry, JournalEntryType, JournalLine
 from app.models.user import User
+from app.schemas.attachment import TransactionAttachmentResponse
 from app.schemas.transaction import (
     CreateTransactionRequest,
     TransactionPayload,
@@ -28,6 +31,9 @@ from app.services.ledger import (
     post_journal_entry,
     reverse_journal_entry,
 )
+from app.services.storage import AttachmentStorage
+
+logger: logging.Logger = logging.getLogger(__name__)
 
 MANUAL_ENTRY_TYPES: Final[tuple[JournalEntryType, ...]] = (
     JournalEntryType.INCOME,
@@ -107,6 +113,7 @@ def _load_hydrated_entry(
         .options(
             joinedload(JournalEntry.lines).joinedload(JournalLine.account),
             joinedload(JournalEntry.lines).joinedload(JournalLine.category),
+            selectinload(JournalEntry.attachments),
         )
         .where(
             JournalEntry.id == entry_id,
@@ -123,7 +130,7 @@ def _load_hydrated_entry(
     return entry
 
 
-def _get_active_manual_entry(
+def get_active_manual_entry(
     db: Session,
     *,
     user_id: uuid.UUID,
@@ -240,6 +247,11 @@ def _to_transaction_response(entry: JournalEntry) -> TransactionResponse:
         category_id = splits[0].category_id
         category_name = splits[0].category_name
 
+    ordered_attachments: list[TransactionAttachment] = sorted(
+        entry.attachments,
+        key=lambda att: (att.created_at, str(att.id)),
+    )
+
     return TransactionResponse(
         id=entry.id,
         transaction_type=tx_type,
@@ -260,6 +272,10 @@ def _to_transaction_response(entry: JournalEntry) -> TransactionResponse:
         category_name=category_name,
         is_split=is_split,
         splits=splits,
+        attachments=[
+            TransactionAttachmentResponse.from_attachment(att)
+            for att in ordered_attachments
+        ],
         supersedes_entry_id=entry.supersedes_entry_id,
         created_at=entry.created_at,
     )
@@ -528,6 +544,7 @@ def list_transactions(
         .options(
             joinedload(JournalEntry.lines).joinedload(JournalLine.account),
             joinedload(JournalEntry.lines).joinedload(JournalLine.category),
+            selectinload(JournalEntry.attachments),
         )
         .where(JournalEntry.id.in_(entry_ids))
     )
@@ -543,7 +560,7 @@ def get_transaction(
     user: User,
     transaction_id: uuid.UUID,
 ) -> TransactionResponse:
-    _get_active_manual_entry(db, user_id=user.id, transaction_id=transaction_id)
+    get_active_manual_entry(db, user_id=user.id, transaction_id=transaction_id)
     entry: JournalEntry = _load_hydrated_entry(
         db,
         user_id=user.id,
@@ -575,7 +592,7 @@ def update_transaction(
     transaction_id: uuid.UUID,
     payload: UpdateTransactionRequest,
 ) -> TransactionResponse:
-    original: JournalEntry = _get_active_manual_entry(
+    original: JournalEntry = get_active_manual_entry(
         db,
         user_id=user.id,
         transaction_id=transaction_id,
@@ -587,6 +604,14 @@ def update_transaction(
         user=user,
         payload=payload,
         supersedes_entry_id=original.id,
+    )
+    db.execute(
+        update(TransactionAttachment)
+        .where(
+            TransactionAttachment.journal_entry_id == original.id,
+            TransactionAttachment.user_id == user.id,
+        )
+        .values(journal_entry_id=replacement.id),
     )
     db.commit()
     hydrated: JournalEntry = _load_hydrated_entry(
@@ -602,15 +627,41 @@ def delete_transaction(
     *,
     user: User,
     transaction_id: uuid.UUID,
+    storage: AttachmentStorage | None = None,
 ) -> None:
-    original: JournalEntry = _get_active_manual_entry(
+    original: JournalEntry = get_active_manual_entry(
         db,
         user_id=user.id,
         transaction_id=transaction_id,
         for_update=True,
     )
+    attachment_keys_stmt: Select[str] = select(
+        TransactionAttachment.storage_key,
+    ).where(
+        TransactionAttachment.journal_entry_id == original.id,
+        TransactionAttachment.user_id == user.id,
+    )
+    storage_keys: list[str] = list(db.scalars(attachment_keys_stmt).all())
+
     reverse_journal_entry(db, user_id=user.id, entry=original)
+    if storage_keys:
+        db.execute(
+            delete(TransactionAttachment).where(
+                TransactionAttachment.journal_entry_id == original.id,
+                TransactionAttachment.user_id == user.id,
+            ),
+        )
     db.commit()
+
+    if storage is not None:
+        for key in storage_keys:
+            try:
+                storage.delete(key)
+            except OSError:
+                logger.warning(
+                    "Failed to delete attachment blob %r after transaction deletion.",
+                    key,
+                )
 
 
 def stage_manual_transaction(
