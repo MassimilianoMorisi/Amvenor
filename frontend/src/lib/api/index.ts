@@ -23,6 +23,13 @@ export {
   updateAccount,
 } from "./accounts";
 export {
+  deleteTransactionAttachment,
+  downloadTransactionAttachment,
+  getTransactionAttachmentContentUrl,
+  listTransactionAttachments,
+  uploadTransactionAttachment,
+} from "./attachments";
+export {
   getCurrentUser,
   loginUser,
   logoutUser,
@@ -124,6 +131,7 @@ export type {
   SavingsGoalDetailResponse,
   SavingsGoalListResponse,
   SavingsGoalResponse,
+  TransactionAttachmentResponse,
   TransactionListFilters,
   TransactionPayload,
   TransactionResponse,
