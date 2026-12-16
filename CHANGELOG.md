@@ -5,6 +5,27 @@ All notable changes to **AMVENOR** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-16
+
+### Added
+- **CSV Import (Phase 10.1):**
+  - Added stateless, CSRF-protected two-step CSV import endpoints (`POST /api/v1/imports/csv/preview` and `POST /api/v1/imports/csv/commit`) using `python-multipart` with a 2 MiB file-size cap, 1,000-row limit, and UTF-8/BOM decoding.
+  - Added delimiter and date-format auto-detection, exact `Decimal` parsing with dot (`.`) as default decimal separator and optional comma (`,`) support, and three amount layouts (`signed`, `debit_credit`, and `type_column` for native AMVENOR CSV round-trips).
+  - Added ledger and in-file duplicate detection, category matching with optional fallback categories, and atomic batch posting through `stage_manual_transaction`.
+  - Added CSRF-aware `apiPostForm` upload helper and `/import` workspace with column mapping, raw sample inspection, inline category overrides, status filtering, and atomic commit.
+- **Receipt & File Attachments (Phase 10.2 / ADR-0008):**
+  - Authored `ADR-0008` and added `transaction_attachments` table (Alembic migration `3d15e3707eb3`), `AttachmentStorage` protocol, and `LocalFilesystemStorage` with server-generated opaque keys (`{user_id}/{attachment_id}`) and path-traversal guards (`ATTACHMENTS_STORAGE_DIR`).
+  - Added `/api/v1/transactions/{transaction_id}/attachments` endpoints for listing, uploading, deleting, and private authenticated `/content` streaming with `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`, and `Content-Security-Policy: default-src 'none'; sandbox`.
+  - Enforced strict magic-byte validation (`image/jpeg`, `image/png`, `image/webp`, `application/pdf`), 5 MiB per-file limit, and a 5-attachment cap per transaction.
+  - Automatically re-links attachments onto superseding entries during reversal-based transaction edits (`PUT /api/v1/transactions/{id}`), cleans up metadata and blobs on logical transaction deletion (`DELETE`), and preserves GDPR user-deletion cascades.
+  - Added expandable **Receipts** drawer on `/transactions` with upload, inline image preview modal, PDF viewing, download, and removal.
+
+### Changed
+- Bumped full JSON data export (`GET /api/v1/export/data.json`) from `schema_version` `1.4` to `1.5`, adding transaction attachment metadata (`attachments`) without embedding raw binaries.
+- Reorganized post-MVP roadmap numbering across `docs/blueprint.md`, `ADR-0001`, and `ADR-0005` (Phase 10: Data Ingestion & File Attachments; Phase 11: Multi-Currency, Credit Cards & Wealth; Phase 12: Open Banking, Shared Finances, Billing & AI).
+- Expanded backend unit and PostgreSQL integration test suites to cover CSV import and receipt attachment lifecycles.
+- Updated desktop sidebar footer label to `Personal Financial OS`.
+
 ## [0.2.0] - 2026-12-15
 
 ### Added

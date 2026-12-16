@@ -28,6 +28,7 @@ function getNavItems(isAuthenticated: boolean): readonly NavItem[] {
     { label: "Budgets", href: "/budgets", available: isAuthenticated },
     { label: "Goals", href: "/goals", available: isAuthenticated },
     { label: "Categories", href: "/categories", available: isAuthenticated },
+    { label: "Import", href: "/import", available: isAuthenticated },
     { label: "Export", href: "/export", available: isAuthenticated },
     { label: "Profile", href: "/profile", available: isAuthenticated },
   ];
@@ -138,7 +139,7 @@ export function AppShell({ children }: AppShellProps): ReactElement {
         </nav>
 
         <div className="border-t border-neutral-200 px-6 py-4 text-xs text-neutral-500 dark:border-neutral-800 dark:text-neutral-400">
-          Personal Financial OS · MVP
+          Personal Financial OS
         </div>
       </aside>
 

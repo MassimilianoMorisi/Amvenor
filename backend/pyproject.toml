@@ -1,6 +1,6 @@
 [project]
 name = "backend"
-version = "0.2.0"
+version = "0.3.0"
 description = "AMVENOR backend API"
 authors = [
     { name = "MassimilianoMorisi", email = "massimilianoweb43@gmail.com" }
@@ -12,6 +12,7 @@ dependencies = [
     "fastapi>=0.165.0",
     "psycopg[binary]>=3.3.9",
     "pydantic-settings>=2.16.4",
+    "python-multipart>=0.0.34",
     "sqlalchemy>=2.1.10",
     "uvicorn[standard]>=0.55.0",
 ]

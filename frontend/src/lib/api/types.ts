@@ -137,6 +137,16 @@ export interface TransactionPayload {
   readonly splits?: readonly TransactionSplitInput[] | null;
 }
 
+export interface TransactionAttachmentResponse {
+  readonly id: string;
+  readonly transaction_id: string;
+  readonly original_filename: string;
+  readonly content_type: string;
+  readonly size_bytes: number;
+  readonly sha256_hex: string;
+  readonly created_at: string;
+}
+
 export interface TransactionResponse {
   readonly id: string;
   readonly transaction_type: TransactionType;
@@ -153,6 +163,7 @@ export interface TransactionResponse {
   readonly category_name: string | null;
   readonly is_split: boolean;
   readonly splits: readonly TransactionSplitResponse[];
+  readonly attachments: readonly TransactionAttachmentResponse[];
   readonly supersedes_entry_id: string | null;
   readonly created_at: string;
 }
@@ -431,4 +442,101 @@ export interface ProcessDueResponse {
   readonly has_more: boolean;
   readonly transactions: readonly TransactionResponse[];
   readonly failed_rules: readonly RecurringProcessFailure[];
+}
+
+export type CsvAmountMode = "signed" | "debit_credit" | "type_column";
+
+export type CsvDateFormat =
+  "YYYY-MM-DD" | "DD/MM/YYYY" | "MM/DD/YYYY" | "DD.MM.YYYY" | "DD-MM-YYYY";
+
+export type CsvDecimalSeparator = "." | ",";
+
+export type CsvPreviewRowStatus = "ready" | "duplicate" | "skipped" | "error";
+
+export interface CsvColumnMapping {
+  readonly date_column: string;
+  readonly description_column: string;
+  readonly amount_mode: CsvAmountMode;
+  readonly amount_column?: string | null;
+  readonly debit_column?: string | null;
+  readonly credit_column?: string | null;
+  readonly type_column?: string | null;
+  readonly category_column?: string | null;
+  readonly notes_column?: string | null;
+  readonly invert_sign?: boolean;
+}
+
+export interface CsvImportOptions {
+  readonly account_id?: string | null;
+  readonly delimiter?: string | null;
+  readonly date_format?: CsvDateFormat | null;
+  readonly decimal_separator?: CsvDecimalSeparator;
+  readonly mapping?: CsvColumnMapping | null;
+  readonly default_expense_category_id?: string | null;
+  readonly default_income_category_id?: string | null;
+}
+
+export interface CsvPreviewRow {
+  readonly row_number: number;
+  readonly status: CsvPreviewRowStatus;
+  readonly selected: boolean;
+  readonly transaction_type: TransactionType | null;
+  readonly transaction_date: string | null;
+  readonly amount: string | null;
+  readonly description: string | null;
+  readonly notes: string | null;
+  readonly raw_category: string | null;
+  readonly category_id: string | null;
+  readonly category_name: string | null;
+  readonly is_in_file_duplicate: boolean;
+  readonly errors: readonly string[];
+  readonly warnings: readonly string[];
+}
+
+export interface CsvPreviewSummary {
+  readonly total_rows: number;
+  readonly ready_count: number;
+  readonly duplicate_count: number;
+  readonly skipped_count: number;
+  readonly error_count: number;
+  readonly in_file_duplicate_count: number;
+}
+
+export interface CsvPreviewResponse {
+  readonly filename: string;
+  readonly detected_delimiter: string;
+  readonly detected_date_format: CsvDateFormat;
+  readonly decimal_separator: CsvDecimalSeparator;
+  readonly headers: readonly string[];
+  readonly sample_rows: readonly (readonly string[])[];
+  readonly suggested_mapping: CsvColumnMapping | null;
+  readonly applied_mapping: CsvColumnMapping | null;
+  readonly account_id: string | null;
+  readonly currency: string;
+  readonly summary: CsvPreviewSummary;
+  readonly rows: readonly CsvPreviewRow[];
+}
+
+export interface CsvCommitRowInput {
+  readonly row_number: number;
+  readonly transaction_type: Exclude<TransactionType, "transfer">;
+  readonly transaction_date: string;
+  readonly amount: string;
+  readonly description: string;
+  readonly notes?: string | null;
+  readonly category_id: string;
+}
+
+export interface CsvCommitPayload {
+  readonly account_id: string;
+  readonly skip_duplicates?: boolean;
+  readonly rows: readonly CsvCommitRowInput[];
+}
+
+export interface CsvCommitResponse {
+  readonly account_id: string;
+  readonly currency: string;
+  readonly imported_count: number;
+  readonly skipped_duplicate_count: number;
+  readonly transactions: readonly TransactionResponse[];
 }

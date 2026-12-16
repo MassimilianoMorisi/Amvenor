@@ -11,7 +11,7 @@ Each user selects one base currency at onboarding, editable only while no financ
 
 ## Rationale
 
-Delivers a usable, financially accurate core product quickly while keeping the database schema ready for multi-currency support in Phase 10 without a breaking migration.
+Delivers a usable, financially accurate core product quickly while keeping the database schema ready for multi-currency support in Phase 11 without a breaking migration.
 
 ## Deferred
 

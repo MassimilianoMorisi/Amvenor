@@ -11,6 +11,7 @@ from app.db.base import Base
 
 if TYPE_CHECKING:
     from app.models.account import Account
+    from app.models.attachment import TransactionAttachment
     from app.models.budget import Budget
     from app.models.category import Category
     from app.models.goal import SavingsGoal, SavingsGoalContribution
@@ -101,6 +102,11 @@ class User(Base):
         passive_deletes=True,
     )
     savings_goal_contributions: Mapped[list[SavingsGoalContribution]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    transaction_attachments: Mapped[list[TransactionAttachment]] = relationship(
         back_populates="user",
         cascade="all, delete-orphan",
         passive_deletes=True,

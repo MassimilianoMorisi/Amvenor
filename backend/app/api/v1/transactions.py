@@ -6,7 +6,12 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.orm import Session
 
-from app.api.deps import AuthContext, get_current_user, require_csrf
+from app.api.deps import (
+    AuthContext,
+    get_attachment_storage,
+    get_current_user,
+    require_csrf,
+)
 from app.db.session import get_db
 from app.models.user import User
 from app.schemas.transaction import (
@@ -15,6 +20,7 @@ from app.schemas.transaction import (
     TransactionType,
     UpdateTransactionRequest,
 )
+from app.services.storage import AttachmentStorage
 from app.services.transaction import (
     create_transaction,
     delete_transaction,
@@ -97,6 +103,12 @@ def remove_transaction(
     transaction_id: uuid.UUID,
     auth: Annotated[AuthContext, Depends(require_csrf)],
     db: Annotated[Session, Depends(get_db)],
+    storage: Annotated[AttachmentStorage, Depends(get_attachment_storage)],
 ) -> Response:
-    delete_transaction(db, user=auth.user, transaction_id=transaction_id)
+    delete_transaction(
+        db,
+        user=auth.user,
+        transaction_id=transaction_id,
+        storage=storage,
+    )
     return Response(status_code=HTTPStatus.NO_CONTENT)
