@@ -1,5 +1,6 @@
 from app.db.base import Base
 from app.models.account import Account, AccountType
+from app.models.attachment import TransactionAttachment
 from app.models.budget import Budget
 from app.models.category import Category, CategoryKind
 from app.models.goal import SavingsGoal, SavingsGoalContribution
@@ -29,6 +30,7 @@ __all__: list[str] = [
     "RecurringRule",
     "SavingsGoal",
     "SavingsGoalContribution",
+    "TransactionAttachment",
     "User",
     "UserSession",
 ]

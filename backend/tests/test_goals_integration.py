@@ -296,7 +296,7 @@ def test_goals_contributions_balance_checks_dashboard_and_export(
         exported: dict[str, Any] = json.loads(
             client.get("/api/v1/export/data.json").text,
         )
-        assert exported["schema_version"] == "1.4"
+        assert exported["schema_version"] == "1.5"
         assert len(exported["savings_goals"]) == 1
         assert exported["savings_goals"][0]["current_amount"] == "350.00"
         assert len(exported["savings_goals"][0]["contributions"]) == 3

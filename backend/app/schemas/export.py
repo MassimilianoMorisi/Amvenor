@@ -72,6 +72,16 @@ class ExportSavingsGoal(BaseModel):
     contributions: list[ExportGoalContribution]
 
 
+class ExportTransactionAttachment(BaseModel):
+    id: uuid.UUID
+    journal_entry_id: uuid.UUID
+    original_filename: str
+    content_type: str
+    size_bytes: int
+    sha256_hex: str
+    created_at: datetime
+
+
 class ExportJournalLine(BaseModel):
     id: uuid.UUID
     account_id: uuid.UUID
@@ -99,7 +109,7 @@ class ExportJournalEntry(BaseModel):
 
 
 class FullDataExportResponse(BaseModel):
-    schema_version: Literal["1.4"] = "1.4"
+    schema_version: Literal["1.5"] = "1.5"
     exported_at: datetime
     user: UserResponse
     accounts: list[AccountResponse]
@@ -107,5 +117,6 @@ class FullDataExportResponse(BaseModel):
     budgets: list[ExportBudget]
     recurring_rules: list[ExportRecurringRule]
     savings_goals: list[ExportSavingsGoal]
+    attachments: list[ExportTransactionAttachment]
     transactions: list[TransactionResponse]
     journal_entries: list[ExportJournalEntry]

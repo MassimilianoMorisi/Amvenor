@@ -59,6 +59,11 @@ class Settings(BaseSettings):
     session_cookie_secure: bool = True
     session_cookie_same_site: CookieSameSite = CookieSameSite.LAX
 
+    # Binary attachment storage (ADR-0008)
+    attachments_storage_dir: Path = Field(
+        default=REPO_ROOT / "backend" / "storage" / "attachments",
+    )
+
     @field_validator("app_name", "postgres_host", "postgres_user", "postgres_db")
     @classmethod
     def validate_non_blank(cls, value: str) -> str:
@@ -82,6 +87,24 @@ class Settings(BaseSettings):
         if not stripped.startswith("/") or stripped == "/":
             raise ValueError("API prefix must start with '/' and cannot be '/'.")
         return stripped.rstrip("/")
+
+    @field_validator("attachments_storage_dir", mode="before")
+    @classmethod
+    def normalize_attachments_storage_dir(cls, value: object) -> Path:
+        raw_path: Path
+        if isinstance(value, Path):
+            raw_path = value
+        elif isinstance(value, str):
+            stripped: str = value.strip()
+            if not stripped:
+                raise ValueError("ATTACHMENTS_STORAGE_DIR must not be blank.")
+            raw_path = Path(stripped)
+        else:
+            raise ValueError("ATTACHMENTS_STORAGE_DIR must be a valid path.")
+
+        if not raw_path.is_absolute():
+            return (REPO_ROOT / raw_path).resolve()
+        return raw_path.resolve()
 
     @model_validator(mode="after")
     def validate_settings(self) -> Settings:

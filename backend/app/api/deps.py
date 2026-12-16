@@ -12,6 +12,7 @@ from app.db.session import get_db
 from app.models.session import UserSession
 from app.models.user import User
 from app.services.auth import resolve_active_session
+from app.services.storage import AttachmentStorage
 
 CSRF_HEADER_NAME: Final[str] = "X-CSRF-Token"
 
@@ -27,6 +28,13 @@ def get_app_settings(request: Request) -> Settings:
     if not isinstance(settings, Settings):
         raise RuntimeError("Application settings are not initialized.")
     return settings
+
+
+def get_attachment_storage(request: Request) -> AttachmentStorage:
+    storage: object = request.app.state.attachment_storage
+    if not isinstance(storage, AttachmentStorage):
+        raise RuntimeError("Attachment storage is not initialized.")
+    return storage
 
 
 def get_current_auth(

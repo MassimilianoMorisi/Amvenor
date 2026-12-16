@@ -1,3 +1,4 @@
+import shutil
 from collections.abc import Iterator
 from pathlib import Path
 from typing import ClassVar, Final
@@ -52,12 +53,13 @@ class IntegrationTestDBConfig(BaseSettings):
 
 
 @pytest.fixture
-def test_settings() -> Settings:
+def test_settings(tmp_path: Path) -> Settings:
     payload: dict[str, object] = {
         **BASE_TEST_DB_CONFIG,
         "app_env": Environment.TEST,
         "log_level": LogLevel.INFO,
         "session_cookie_secure": False,
+        "attachments_storage_dir": tmp_path / "attachments",
     }
     return Settings.model_validate(payload)
 
@@ -70,7 +72,7 @@ def client(test_settings: Settings) -> Iterator[TestClient]:
 
 
 @pytest.fixture(scope="session")
-def integration_settings() -> Settings:
+def integration_settings(tmp_path_factory: pytest.TempPathFactory) -> Settings:
     base_settings: Settings = get_settings()
     test_db_config: IntegrationTestDBConfig = IntegrationTestDBConfig()
     test_db_name: str = test_db_config.postgres_test_db
@@ -82,6 +84,7 @@ def integration_settings() -> Settings:
             "Set POSTGRES_TEST_DB to an isolated test database.",
         )
 
+    attachments_dir: Path = tmp_path_factory.mktemp("amvenor_attachments")
     return base_settings.model_copy(
         update={
             "app_env": Environment.TEST,
@@ -89,6 +92,7 @@ def integration_settings() -> Settings:
             "postgres_db": test_db_name,
             "db_echo": False,
             "session_cookie_secure": False,
+            "attachments_storage_dir": attachments_dir,
         },
     )
 
@@ -113,17 +117,23 @@ def migrated_integration_engine(
 @pytest.fixture
 def clean_integration_db(
     migrated_integration_engine: Engine,
+    integration_settings: Settings,
 ) -> Iterator[Engine]:
     truncate_sql: str = (
-        "TRUNCATE TABLE savings_goal_contributions, savings_goals, "
-        "recurring_occurrences, recurring_rules, budgets, "
+        "TRUNCATE TABLE transaction_attachments, savings_goal_contributions, "
+        "savings_goals, recurring_occurrences, recurring_rules, budgets, "
         "journal_lines, journal_entries, categories, accounts, "
         "user_sessions, users RESTART IDENTITY CASCADE"
     )
+    attachments_dir: Path = integration_settings.attachments_storage_dir
+    shutil.rmtree(attachments_dir, ignore_errors=True)
+    attachments_dir.mkdir(parents=True, exist_ok=True)
     with migrated_integration_engine.begin() as connection:
         connection.execute(text(truncate_sql))
     try:
         yield migrated_integration_engine
     finally:
+        shutil.rmtree(attachments_dir, ignore_errors=True)
+        attachments_dir.mkdir(parents=True, exist_ok=True)
         with migrated_integration_engine.begin() as connection:
             connection.execute(text(truncate_sql))

@@ -9,6 +9,7 @@ from typing import ClassVar, Final
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.core.money import parse_money_input
+from app.schemas.attachment import TransactionAttachmentResponse
 
 MAX_SPLITS_PER_TRANSACTION: Final[int] = 50
 
@@ -163,5 +164,6 @@ class TransactionResponse(BaseModel):
     category_name: str | None
     is_split: bool
     splits: list[TransactionSplitResponse]
+    attachments: list[TransactionAttachmentResponse] = Field(default_factory=list)
     supersedes_entry_id: uuid.UUID | None
     created_at: datetime

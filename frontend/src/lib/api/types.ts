@@ -137,6 +137,16 @@ export interface TransactionPayload {
   readonly splits?: readonly TransactionSplitInput[] | null;
 }
 
+export interface TransactionAttachmentResponse {
+  readonly id: string;
+  readonly transaction_id: string;
+  readonly original_filename: string;
+  readonly content_type: string;
+  readonly size_bytes: number;
+  readonly sha256_hex: string;
+  readonly created_at: string;
+}
+
 export interface TransactionResponse {
   readonly id: string;
   readonly transaction_type: TransactionType;
@@ -153,6 +163,7 @@ export interface TransactionResponse {
   readonly category_name: string | null;
   readonly is_split: boolean;
   readonly splits: readonly TransactionSplitResponse[];
+  readonly attachments: readonly TransactionAttachmentResponse[];
   readonly supersedes_entry_id: string | null;
   readonly created_at: string;
 }
