@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import type { ChangeEvent, FormEvent, ReactElement } from "react";
 
 import { useAuth } from "@/components/auth/auth-provider";
+import { BrandLogo } from "@/components/layout/brand-logo";
 import { ErrorState, LoadingState } from "@/components/ui/state-primitives";
 import {
   ApiClientError,
@@ -83,6 +84,9 @@ export default function LoginPage(): ReactElement {
   return (
     <div className="mx-auto max-w-md">
       <div className="rounded-lg border border-neutral-200 bg-white p-6 dark:border-neutral-800 dark:bg-neutral-900">
+        <div className="mb-5 flex justify-center">
+          <BrandLogo variant="full" size="sm" priority />
+        </div>
         <h1 className="text-xl font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">
           Sign in to AMVENOR
         </h1>
