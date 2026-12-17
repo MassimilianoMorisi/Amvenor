@@ -32,7 +32,7 @@ Expanded AMVENOR's daily personal finance workflows on top of the single-currenc
 3. **9.3 Recurring Transactions (`ADR-0007`):** Daily/weekly/monthly/yearly templates for income, expenses, and transfers with anchored month-end/leap-year date clamping and explicit, idempotent PostgreSQL-backed execution (`process-due`, `post-next`, `skip-next`) plus a Dashboard due-items banner.
 4. **9.4 Savings Goals:** Target amounts, optional target dates and linked accounts, derived progress from contribution deposits/withdrawals with negative-balance protection, expandable contribution history, Dashboard summary, and JSON export (`schema_version` `1.4`).
 
-### Phase 10 — Data Ingestion & File Attachments (Target: `v0.3.0`)
+### Phase 10 — Data Ingestion & File Attachments (Delivered in `v0.3.0`)
 Introduces `multipart/form-data` ingestion and binary file-handling security boundaries:
 1. **10.1 CSV Import:** Upload, column mapping, preview/validation, deduplication, and atomic batch posting of bank/card statement CSV files.
 2. **10.2 Receipt & File Attachments (`ADR-0008`):** Upload, secure storage, private authenticated viewing, and GDPR-compliant deletion of receipts/documents attached to transactions.
@@ -71,7 +71,7 @@ Introduces `multipart/form-data` ingestion and binary file-handling security bou
 | **Over-engineering the double-entry ledger** | Keep the ledger minimal and extend it only with targeted ADRs (e.g., line-level categorization in `ADR-0006`) before building dependent modules like budgets. |
 | **Immutability vs. GDPR data deletion** | Separate daily logical deletion (ledger reversal) from account erasure (explicit hard-delete cascade / storage cleanup). |
 | **Recurring execution without background queues** | Implemented an explicit, idempotent PostgreSQL-backed execution model (`ADR-0007`) without introducing Redis/Celery (`ADR-0002`). |
-| **File attachment security & storage coupling** | Isolate binary storage behind a narrow backend interface with strict MIME/size checks and private authenticated streaming before implementing Phase 10.2 (`ADR-0008`). |
+| **File attachment security & storage coupling** | Isolated binary storage behind a narrow backend interface (`AttachmentStorage`) with strict magic-byte MIME/size checks and private sandboxed streaming (`ADR-0008`). |
 | **Same-origin `/api` proxy differences in production** | Keep frontend API calls agnostic (always `/api/...`) so Next.js rewrites handle dev and a reverse proxy handles production cleanly. |
 | **Windows vs. Linux environment drift** | Develop inside WSL 2 on Windows, use Docker Compose for PostgreSQL, and enforce line endings via `.gitattributes`. |
 
