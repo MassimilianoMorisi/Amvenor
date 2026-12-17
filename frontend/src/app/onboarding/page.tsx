@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import type { ChangeEvent, FormEvent, ReactElement } from "react";
 
 import { useAuth } from "@/components/auth/auth-provider";
+import { BrandLogo } from "@/components/layout/brand-logo";
 import { ErrorState, LoadingState } from "@/components/ui/state-primitives";
 import {
   ApiClientError,
@@ -85,6 +86,9 @@ function OnboardingForm({
   return (
     <div className="mx-auto max-w-md">
       <div className="rounded-lg border border-neutral-200 bg-white p-6 dark:border-neutral-800 dark:bg-neutral-900">
+        <div className="mb-5 flex justify-center">
+          <BrandLogo variant="full" size="sm" priority />
+        </div>
         <p className="text-xs font-medium uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
           Onboarding
         </p>
