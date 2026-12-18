@@ -1,182 +1,186 @@
-# AMVENOR
+<div align="center">
 
-> _Your entire financial life, beautifully organized._
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/amvenor-logo-dark.png" />
+  <source media="(prefers-color-scheme: light)" srcset="./docs/assets/amvenor-logo.png" />
+  <img src="./docs/assets/amvenor-logo.png" alt="AMVENOR — Personal Financial OS" width="240" />
+</picture>
 
-AMVENOR is a personal financial platform designed as an **All-in-One Financial Operating System**. It starts as a reliable tool for personal daily use and is architected from day one to evolve into a multi-user SaaS without rewriting its core data model, security boundaries, or financial engine.
+**All-in-One Personal Financial Operating System**  
+*Your entire financial life, beautifully organized.*
 
-- [Project Blueprint](./docs/blueprint.md)
-- [Architecture Decision Records (ADRs)](./docs/adr/)
-- [Changelog](./CHANGELOG.md)
+![Release](https://img.shields.io/badge/release-v1.0.0-171717?style=flat-square)
+![Python](https://img.shields.io/badge/Python-3.14-3776AB?style=flat-square&logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.165+-009688?style=flat-square&logo=fastapi&logoColor=white)
+![Next.js](https://img.shields.io/badge/Next.js-16.5-000000?style=flat-square&logo=next.js&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-5%20strict-3178C6?style=flat-square&logo=typescript&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-19-4169E1?style=flat-square&logo=postgresql&logoColor=white)
 
-## Features (`v0.3.0`)
+[Blueprint](./docs/blueprint.md) · [ADRs](./docs/adr/) · [Technical Q&A](./docs/QAs.md) · [Presentation (PDF)](./docs/Amvenor_Presentation.pdf) · [AI Usage](./AI_USAGE.md) · [Changelog](./CHANGELOG.md)
 
-- **Authentication & Onboarding:** Email/password registration and login (Argon2id + database-backed `HttpOnly` sessions + per-session CSRF protection), profile management, and single base-currency selection locked once financial records exist.
-- **Accounts:** Cash, bank, and credit card accounts with opening balances, archiving, and ledger-derived balances.
-- **Categories:** Pre-populated default categories plus custom two-level categories (`Category` → optional `Subcategory`) for income and expenses.
-- **Transactions, Splits & Double-Entry Ledger:** Manual income, expenses, multi-category split transactions (2–50 allocations with per-split memos), and account-to-account transfers backed by an immutable double-entry ledger (edits and deletions post automatic reversals without mutating historical entries) using exact decimal precision (`NUMERIC(19, 4)` / Python `Decimal`).
-- **Receipt & File Attachments:** Upload, privately view, download, and delete up to 5 JPEG, PNG, WebP, or PDF attachments per transaction (up to 5 MiB each) with magic-byte validation, isolated backend storage (`ADR-0008`), sandboxed authenticated streaming, automatic carry-over across transaction edits, and blob cleanup on deletion.
-- **CSV Import:** Stateless two-step bank statement and AMVENOR CSV import (`/import`) with delimiter and date-format auto-detection, exact decimal parsing (`.` default with optional `,`), column mapping (`signed`, `debit_credit`, `type_column`), inline category assignment, ledger/in-file duplicate detection, and atomic batch commit.
-- **Monthly Budgets:** Category spending limits per `YYYY-MM` month with automatic parent-category rollup across subcategories (without double-counting monthly totals), 80% warning and over-budget indicators, and one-click copy from the previous month.
-- **Recurring Transactions:** Daily, weekly, monthly, and yearly templates for income, expenses, and transfers with anchored month-end/leap-year date clamping and explicit, idempotent PostgreSQL-backed execution (`process-due`, `post-next`, `skip-next`) without Redis or background workers.
-- **Savings Goals:** Dedicated savings targets with optional target dates and linked accounts, derived progress totals (`SUM(contributions)`), deposit/withdrawal history, and negative-balance protection—kept cleanly separate from ledger cashflow and expenses.
-- **Monthly Dashboard:** Month-by-month income, expenses, net cashflow, total balance, active account balances, expense breakdown by category, monthly budgets progress, savings goals progress, interactive due-recurring banner, and recent transactions (automatically excluding opening balances and transfers from monthly income/expense totals).
-- **Data Export:** Filterable 13-column RFC 4180 CSV export for active transactions (emitting one row per split allocation with formula-injection protection) and full structured JSON export (`schema_version` `1.5`) including profile, accounts, categories, budgets, recurring rules, savings goals with contributions, transaction attachment metadata, active transactions, and immutable journal audit entries.
-- **Responsive UI:** Desktop and mobile navigation shell, light and dark themes, and consistent loading, empty, error, and validation states.
+</div>
 
-## Tech Stack
+---
 
-- **Backend:** Python 3.14 (`uv`), FastAPI, SQLAlchemy 2.x, Pydantic, Alembic, Argon2id
-- **Frontend:** Next.js, React, TypeScript, Tailwind CSS (`npm`, Node.js 26 LTS)
-- **Database:** PostgreSQL 19 (via Docker Compose in development)
+**Author:** Massimiliano Morisi — *Solo Developer / Full-Stack Developer*
 
-## Repository Structure
+## Objective & Problem Solved
+
+Personal finance workflows are commonly fragmented across spreadsheets, banking portals, and receipt folders. Lightweight expense trackers typically store mutable single-entry rows and compute totals with floating-point numbers, leading to balance drift and broken audit trails, while enterprise accounting tools expose heavy debits/credits jargon that slows down daily use.
+
+I designed and built **Amvenor** to solve this tension: deliver a clean, responsive personal financial operating system for daily use backed by an immutable **double-entry accounting ledger** hidden underneath, exact decimal arithmetic (`NUMERIC(19, 4)` / `Decimal` / `BigInt`), strict per-user data isolation (`user_id` scoping across all 12 tables and storage keys), and open data portability.
+
+## Key Capabilities
+
+- **Authentication & Onboarding:** Argon2id password hashing, opaque SHA-256 database-backed `HttpOnly` sessions, per-session double-submit CSRF protection ([ADR-0004](./docs/adr/0004-session-auth-and-csrf.md)), profile management, and ISO 4217 `base_currency` selection (28 currencies, including zero-decimal `JPY`/`KRW`) locked once financial records exist ([ADR-0001](./docs/adr/0001-mvp-scope-single-currency.md)).
+- **Accounts & Categories:** Cash, bank, and credit card accounts with opening balances, ledger-derived balances, and safe Archive-over-Delete guards; 14 default two-level category groups seeded at registration plus custom two-level categories (`Category` -> `Subcategory`).
+- **Double-Entry Transactions & Splits:** Income, expenses, transfers, and multi-category split transactions (2–50 allocations with per-split memos and live `BigInt` balance feedback) backed by an append-only ledger where edits and deletions post automatic atomic reversals ([ADR-0005](./docs/adr/0005-minimal-double-entry-ledger.md), [ADR-0006](./docs/adr/0006-split-transactions-line-categorization.md)).
+- **Receipt & File Attachments:** Upload, view, download, and delete up to 5 JPEG, PNG, WebP, or PDF receipts (5 MiB max each) per transaction with magic-byte sniffing, opaque server-generated keys (`{user_id}/{attachment_id}`), sandboxed authenticated streaming (`Content-Security-Policy: default-src 'none'; sandbox`), edit carry-over, and GDPR blob erasure ([ADR-0008](./docs/adr/0008-receipt-and-file-attachments.md)).
+- **CSV Statement Import:** Stateless two-step importer (`/import`) capped at 2 MiB / 1,000 rows with delimiter and date-format auto-detection, exact `Decimal` parsing, three amount layouts (`signed`, `debit_credit`, `type_column`), ledger/in-file duplicate detection, inline category overrides, and atomic batch commit.
+- **Monthly Budgets:** Per-month (`YYYY-MM`) expense limits with automatic parent-category rollup across subcategories without double-counting totals, 80% warning and over-budget indicators, and one-click previous-month copy.
+- **Recurring Transactions:** Daily, weekly, monthly, and yearly templates with anchored month-end/leap-year clamping and explicit CSRF-protected, idempotent PostgreSQL-backed execution (`process-due`, `post-next`, `skip-next`) requiring zero Redis or Celery workers ([ADR-0007](./docs/adr/0007-recurring-transactions-execution-model.md)).
+- **Savings Goals:** Virtual savings allocations with derived totals (`SUM(contributions)`), optional linked accounts, deposit/withdrawal history, and row-locked (`FOR UPDATE`) negative-balance protection—cleanly decoupled from monthly cashflow.
+- **Monthly Dashboard & Data Export:** Month-scoped KPIs excluding opening balances and transfers from cashflow, category breakdown, budgets and goals widgets, due-recurring banner, filterable 13-column RFC 4180 CSV export (formula-injection neutralized), and full JSON export (`schema_version: "1.5"`).
+
+## Architecture & Tech Stack
+
+Amvenor follows a **layered modular monolith** architecture ([ADR-0002](./docs/adr/0002-modular-monolith-repository.md)) with a strict **thin-frontend, same-origin `/api` boundary** ([ADR-0003](./docs/adr/0003-thin-frontend-same-origin-api.md)): FastAPI owns 100% of business logic, validation, and database access, while Next.js communicates exclusively over relative `/api/v1/*` paths (rewritten via [frontend/next.config.ts](./frontend/next.config.ts) in development and a reverse proxy in production), eliminating CORS overhead.
+
+| Layer | Technologies | Engineering Rationale |
+| :--- | :--- | :--- |
+| **Backend API** | Python 3.14 (`uv`), FastAPI, Uvicorn, Pydantic v2, Argon2id | Strict request/response contracts (`extra="forbid"`), native dependency injection (`Depends`), and automatic OpenAPI 3.1 docs (disabled in production). |
+| **Data & Migrations** | PostgreSQL 19 (Docker Compose), SQLAlchemy 2.x (sync), `psycopg` v3, Alembic | Exact `NUMERIC(19, 4)`, `CHECK` regexes, `FOR UPDATE` locking, and `DEFERRABLE INITIALLY DEFERRED` foreign keys balancing ledger immutability with GDPR user erasure. |
+| **Frontend UI** | Next.js 16.5 (App Router, Turbopack), React 19.3, TypeScript 5 (`strict`), Tailwind CSS 4 | Interactive stateful workspaces (live `BigInt` split editor, 3-step CSV mapper, receipt modal), strict compile-time contract sync across 12+ API clients, and class-based Light/Dark mode. |
+| **Quality & Testing** | Ruff, `mypy --strict`, pytest, `httpx2`, ESLint 10, Prettier | 21 backend unit & real PostgreSQL integration test modules against isolated `POSTGRES_TEST_DB`, plus full lint/typecheck/build gates. |
+
+<details>
+<summary><strong>Repository Structure & Architecture Decision Records (ADR-0001 to ADR-0008)</strong></summary>
 
 ```text
 amvenor/
-├── CHANGELOG.md        # Release history (Keep a Changelog / SemVer)
-├── compose.yaml        # Local PostgreSQL service
-├── .env.example        # Environment variable template
+├── AI_USAGE.md             # Generative AI usage & authorship declaration
+├── CHANGELOG.md            # Release history (Keep a Changelog / SemVer)
+├── README.md               # Project overview, architecture & setup guide
+├── compose.yaml            # Local PostgreSQL 19 Docker Compose service
+├── .env.example            # Environment variable template
 ├── backend/
-│   ├── alembic/        # Alembic migration environment and versioned scripts
-│   ├── alembic.ini     # Alembic CLI configuration (URL loaded from Settings)
-│   ├── app/            # FastAPI app (auth, accounts, categories, ledger, attachments, imports, budgets, recurring, goals, dashboard, export)
-│   ├── tests/          # Automated pytest unit and PostgreSQL integration suite
-│   ├── pyproject.toml  # Python dependencies and Ruff/mypy/pytest configuration
-│   └── uv.lock         # Locked dependency tree
+│   ├── alembic/            # Dynamic Settings-backed Alembic runner & 7 migrations
+│   ├── app/
+│   │   ├── api/v1/         # 13 versioned REST routers + deps.py (Auth, CSRF, DB)
+│   │   ├── core/           # Config, dates, uniform errors, logging, money, security
+│   │   ├── db/             # SQLAlchemy Base (naming convention) & session factory
+│   │   ├── models/         # 9 ORM model files defining all 12 PostgreSQL tables
+│   │   ├── schemas/        # 12 Pydantic v2 request/response schema modules
+│   │   └── services/       # 15 domain services + centralized ledger & AttachmentStorage
+│   ├── tests/              # 21 unit & PostgreSQL integration test modules
+│   ├── pyproject.toml      # Dependencies & Ruff/mypy/pytest configurations
+│   └── uv.lock             # Locked Python dependency tree
 ├── frontend/
+│   ├── public/images/      # Light & dark Amvenor brand logo/mark assets
 │   ├── src/
-│   │   ├── app/        # Next.js App Router pages (overview, auth, accounts, categories, transactions, recurring, budgets, goals, import, export, profile)
-│   │   ├── components/ # Auth provider/guards, responsive shell, dashboard workspace, UI state primitives
-│   │   └── lib/        # Typed same-origin /api client, currencies, string-based money helpers
-│   ├── next.config.ts  # Next.js configuration and development /api rewrite
-│   ├── package.json    # Frontend dependencies and quality check scripts
-│   └── tsconfig.json   # Strict TypeScript compiler configuration
+│   │   ├── app/            # 13 App Router pages, layout, globals.css & app icons
+│   │   ├── components/     # Auth provider/guards, AppShell, BrandLogo, Dashboard, UI primitives
+│   │   └── lib/            # Same-origin CSRF-aware API clients, currencies & BigInt money helpers
+│   ├── next.config.ts      # Turbopack config & development /api/* rewrite proxy
+│   ├── package.json        # Dependencies & lint/typecheck/format/build scripts
+│   └── tsconfig.json       # Strict TypeScript compiler configuration
 └── docs/
-    ├── blueprint.md    # Product scope, architecture, and risks
-    └── adr/            # Architecture Decision Records (ADR-0001 through ADR-0008)
+    ├── blueprint.md        # Product scope, architecture & technical risk matrix
+    ├── QAs.md              # 60-question technical architecture & Q&A reference
+    ├── Amvenor_Presentation.pdf  # Project presentation slide deck (PDF)
+    ├── assets/             # Brand logos (light & dark)
+    └── adr/
+        ├── 0001-mvp-scope-single-currency.md
+        ├── 0002-modular-monolith-repository.md
+        ├── 0003-thin-frontend-same-origin-api.md
+        ├── 0004-session-auth-and-csrf.md
+        ├── 0005-minimal-double-entry-ledger.md
+        ├── 0006-split-transactions-line-categorization.md
+        ├── 0007-recurring-transactions-execution-model.md
+        └── 0008-receipt-and-file-attachments.md
 ```
 
-## Prerequisites
+</details>
 
-- **Git** (configured with SSH authentication for GitHub)
-- **Docker & Docker Compose**
-  - _Windows:_ WSL 2 (Ubuntu) + Docker Desktop with WSL integration enabled
-  - _Linux:_ Docker Engine + Docker Compose plugin
+## Installation & Startup Instructions
+
+### Prerequisites
+
+- **Git** (configured with SSH authentication)
+- **Docker & Docker Compose** (Linux Docker Engine, or Windows WSL 2 Ubuntu + Docker Desktop with WSL integration)
 - **Python 3.14** managed via [`uv`](https://docs.astral.sh/uv/)
 - **Node.js 26 LTS** & `npm`
 
-## Local Setup
+> **Windows (WSL 2) note:** Clone and run all commands inside the WSL 2 Linux filesystem (e.g. `~/projects/amvenor`), never under `/mnt/c/`.
 
-> **Windows users:** Always clone and run all commands inside the WSL 2 Linux filesystem (e.g. `~/projects/amvenor`), never under `C:\` (`/mnt/c/`).
+### Quick Start
 
-1. **Clone the repository:**
-
+1. **Clone the repository and configure environment variables:**
    ```bash
-   git clone git@github.com:MassimilianoMorisi/amvenor.git
-   cd amvenor
-   ```
-
-2. **Create your local environment file:**
-
-   ```bash
+   git clone git@github.com:MassimilianoMorisi/Amvenor.git
+   cd Amvenor
    cp .env.example .env
    ```
+   Edit `.env` and set a local `POSTGRES_PASSWORD` (avoid unquoted `$` characters so Docker Compose and Python parse it identically).
 
-   Open `.env` and replace `POSTGRES_PASSWORD` with a local development password (avoid unquoted `$` characters so Docker Compose and Python parse it identically).
-
-3. **Start PostgreSQL:**
-
+2. **Start PostgreSQL 19 and create the isolated test database (once):**
    ```bash
    docker compose up -d
    docker compose ps
-   ```
-
-   Wait until the `db` service shows `(healthy)`, then optionally verify connectivity:
-
-   ```bash
-   docker compose exec db psql -U amvenor -d amvenor_dev -c "SELECT version();"
-   ```
-
-   Create the isolated test database once (matching `POSTGRES_TEST_DB` in `.env`, default `amvenor_test`) so automated integration tests never touch `amvenor_dev`:
-
-   ```bash
    docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d postgres -c "CREATE DATABASE amvenor_test;"'
    ```
+   Wait until `db` reports `(healthy)`. Use `docker compose down` to stop without losing data (`docker compose down -v` wipes the volume).
 
-   To stop the database without losing data, run `docker compose down`. Use `docker compose down -v` only if you intentionally want to wipe the local database volume.
-
-4. **Install backend dependencies, run migrations, and start the API:**
-
+3. **Install backend dependencies, run migrations, and start the FastAPI server:**
    ```bash
    cd backend
    uv sync
    uv run alembic upgrade head
    uv run uvicorn app.main:app --reload
    ```
+   Verify readiness at `http://127.0.0.1:8000/api/v1/health` and `http://127.0.0.1:8000/api/v1/health/ready`. Interactive Swagger UI (`/docs`) and ReDoc (`/redoc`) are enabled automatically in non-production environments.
 
-   Verify the API and database readiness:
-
-   ```bash
-   curl http://127.0.0.1:8000/api/v1/health
-   curl http://127.0.0.1:8000/api/v1/health/ready
-   ```
-
-   Interactive OpenAPI docs are available at `http://127.0.0.1:8000/docs` in non-production environments.
-
-5. **Install frontend dependencies and run the web app:**
-
-   In a separate terminal from the repository root:
-
+4. **Install frontend dependencies and start the Next.js development server:**
+   In a second terminal from the repository root:
    ```bash
    cd frontend
    npm install
    npm run dev
    ```
+   Open `http://localhost:3000`. All browser requests to `/api/*` are forwarded transparently to `API_BACKEND_URL` (default `http://127.0.0.1:8000`) via Next.js rewrites.
 
-   Open `http://localhost:3000`. API requests to `/api/*` are forwarded to `API_BACKEND_URL` (default `http://127.0.0.1:8000`) via Next.js rewrites.
-
-## Database Migrations
-
-Run from inside `backend/` (with PostgreSQL running):
+## Quality Checks & Database Migrations
 
 ```bash
+# Database migrations (run from backend/)
 uv run alembic current
 uv run alembic upgrade head
 uv run alembic check
-```
 
-## Backend Quality Checks
-
-Run from inside `backend/`:
-
-```bash
+# Backend quality gates (run from backend/)
 uv run ruff check .
 uv run ruff format --check .
 uv run mypy app tests alembic/env.py
 uv run pytest
-```
 
-`uv run pytest` executes both unit tests and PostgreSQL integration tests against `POSTGRES_TEST_DB`. To run only one group:
-
-```bash
-uv run pytest -m "not integration"
-uv run pytest -m integration
-```
-
-## Frontend Quality Checks
-
-Run from inside `frontend/`:
-
-```bash
+# Frontend quality gates (run from frontend/)
 npm run lint
 npm run typecheck
 npm run format:check
 npm run build
 ```
 
+To run backend test groups selectively: `uv run pytest -m "not integration"` (fast unit tests) or `uv run pytest -m integration` (PostgreSQL integration tests against `POSTGRES_TEST_DB`).
+
+## AI Usage Declaration
+
+Generative AI tools (primarily **Gemini**, with brief early-stage brainstorming/design assistance from ChatGPT and Claude) were used as a development and documentation aid during the creation of Amvenor—supporting boilerplate acceleration, debugging, test scaffolding, and technical writing.
+
+The project vision, requirements, architectural decisions, coding standards, security verification, and final validation remain the sole responsibility and authorship of **Massimiliano Morisi**. For the complete, transparent disclosure, see [AI_USAGE.md](./AI_USAGE.md).
+
 ## Git Workflow
 
-- **`main`** holds stable releases only; never commit directly to it after initial setup.
-- **`develop`** is the integration branch.
-- Create short-lived branches from `develop` (`feature/*`, `fix/*`, `refactor/*`, `docs/*`, `release/*`) and merge back when done.
-- Follow [Conventional Commits](https://www.conventionalcommits.org/) in English (`<type>(<scope>): <description>`), e.g. `feat(transactions): implement transaction creation`.
+- **`main`** holds stable releases only; never commit directly to it.
+- **`develop`** is the active integration branch.
+- Feature, fix, refactor, documentation, and release work occurs on short-lived branches (`feature/*`, `fix/*`, `refactor/*`, `docs/*`, `release/*`) merged with `--no-ff`.
+- All commits follow [Conventional Commits](https://www.conventionalcommits.org/) in English (`<type>(<scope>): <description>`).

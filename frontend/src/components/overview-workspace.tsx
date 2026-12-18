@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChangeEvent, ReactElement } from "react";
 
 import { useAuth } from "@/components/auth/auth-provider";
+import { BrandLogo } from "@/components/layout/brand-logo";
 import { SystemStatus } from "@/components/system-status";
 import {
   EmptyState,
@@ -964,11 +965,11 @@ export function OverviewWorkspace(): ReactElement {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">
-          AMVENOR
+      <div className="space-y-2">
+        <h1>
+          <BrandLogo variant="mark" size="lg" priority />
         </h1>
-        <p className="mt-1 text-sm text-neutral-600 dark:text-neutral-400">
+        <p className="text-sm text-neutral-600 dark:text-neutral-400">
           Your entire financial life, beautifully organized.
         </p>
       </div>

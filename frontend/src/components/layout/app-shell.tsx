@@ -7,6 +7,7 @@ import type { ReactElement, ReactNode } from "react";
 
 import { useAuth } from "@/components/auth/auth-provider";
 
+import { BrandLogo } from "./brand-logo";
 import { ThemeToggle } from "./theme-toggle";
 
 interface NavItem {
@@ -123,11 +124,8 @@ export function AppShell({ children }: AppShellProps): ReactElement {
         className="hidden w-64 shrink-0 flex-col border-r border-neutral-200 bg-white md:flex dark:border-neutral-800 dark:bg-neutral-900"
       >
         <div className="flex h-16 items-center border-b border-neutral-200 px-6 dark:border-neutral-800">
-          <Link
-            href="/"
-            className="text-base font-semibold tracking-tight text-neutral-900 dark:text-neutral-100"
-          >
-            AMVENOR
+          <Link href="/" aria-label="AMVENOR Home">
+            <BrandLogo variant="mark" size="sm" priority />
           </Link>
         </div>
 
@@ -187,11 +185,8 @@ export function AppShell({ children }: AppShellProps): ReactElement {
                   </svg>
                 )}
               </button>
-              <Link
-                href="/"
-                className="text-base font-semibold tracking-tight text-neutral-900 dark:text-neutral-100"
-              >
-                AMVENOR
+              <Link href="/" aria-label="AMVENOR Home">
+                <BrandLogo variant="mark" size="sm" priority />
               </Link>
             </div>
 
