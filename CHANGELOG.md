@@ -5,6 +5,22 @@ All notable changes to **AMVENOR** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0] - 2026-12-18
+
+### Added
+- **Brand Identity & App Icons:**
+  - Added theme-aware transparent light/dark Amvenor brand logos (`frontend/public/images/amvenor-logo*.png`, `amvenor-mark*.png`, and `docs/assets/amvenor-logo*.png`) and automatic Next.js App Router icons (`frontend/src/app/icon.png`, `apple-icon.png`).
+  - Added reusable `BrandLogo` component (`frontend/src/components/layout/brand-logo.tsx`) integrated across the desktop sidebar, mobile header, unauthenticated overview landing, `/login`, `/register`, and `/onboarding`.
+- **Documentation & Presentation Milestone:**
+  - Added deduplicated 60-question technical architecture Q&A reference (`docs/QAs.md`).
+  - Added transparent Generative AI usage and authorship declaration (`AI_USAGE.md`).
+  - Added final 15-slide project presentation deck (`docs/Amvenor_Presentation.pdf`).
+
+### Changed
+- Refreshed `README.md` with an adaptive light/dark brand header, architecture rationale table, verified local setup commands, and updated cross-links.
+- Aligned `docs/blueprint.md` to mark Phase 10 (CSV Import & Receipt Attachments) as delivered.
+- Set explicit FastAPI OpenAPI metadata version to `1.0.0` in `backend/app/main.py` and bumped package manifests (`backend/pyproject.toml`, `frontend/package.json`) to `1.0.0`.
+
 ## [0.3.0] - 2026-12-16
 
 ### Added
