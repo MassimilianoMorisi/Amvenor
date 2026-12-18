@@ -32,6 +32,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app: FastAPI = FastAPI(
         title=resolved_settings.app_name,
+        version="1.0.0",
         docs_url=None if resolved_settings.is_production else "/docs",
         redoc_url=None if resolved_settings.is_production else "/redoc",
         openapi_url=None if resolved_settings.is_production else "/openapi.json",
